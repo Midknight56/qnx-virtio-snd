@@ -3,6 +3,7 @@
 #include "vsnd_proto.h"
 
 enum vsnd_state { VSND_IDLE, VSND_CONFIGURED, VSND_PREPARED, VSND_RUNNING, VSND_STOPPED };
+enum { VSND_MAX_INFLIGHT = 4 };
 enum vsnd_action { VSND_CONFIGURE, VSND_PREPARE, VSND_START, VSND_STOP, VSND_RELEASE, VSND_RESET };
 
 /* 5-B drives these hooks. 5-B supplies a fake, 5-D and 5-E supply real hooks.
@@ -22,7 +23,9 @@ struct vsnd_stream {
     enum vsnd_state state;
     struct vsnd_params params;
     uint32_t position;
-    uint64_t next_ticket, pending_ticket;
+    uint32_t inflight;      /* periods submitted and not yet completed */
+    uint64_t next_ticket;   /* ticket of the next submit */
+    uint64_t oldest_ticket; /* ticket the next completion must carry */
     const struct vsnd_stream_ops *ops;
     void *device;
 };
@@ -30,7 +33,9 @@ struct vsnd_stream {
 /* 5-B implements these calls. Caller serializes access. Return zero or errno.
  * params is required only for CONFIGURE. RESET follows a transport reset and
  * invalidates pending tickets. Position counts completed bytes modulo buffer
- * size. One period may be outstanding. A stale completion never moves it. */
+ * size. Up to VSND_MAX_INFLIGHT periods may be outstanding; submit returns
+ * EAGAIN when full. The device completes them in order: only a completion
+ * carrying oldest_ticket moves the position. A stale one never moves it. */
 void vsnd_stream_init(struct vsnd_stream *s, uint32_t id, enum vsnd_direction dir,
                       const struct vsnd_stream_ops *ops, void *device);
 int vsnd_stream_apply(struct vsnd_stream *s, enum vsnd_action action,
