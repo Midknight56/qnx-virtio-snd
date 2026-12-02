@@ -1,0 +1,4 @@
+440 Hz, 48000 frames per second, mono, 6 seconds of input
+aplay /tmp/vsnd-440.wav
+aplay: main:857: audio open error: No such device
+player exit 1

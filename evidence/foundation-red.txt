@@ -1,0 +1,37 @@
+make: Entering directory '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-foundation/tests/host'
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_foundation.c   -o ../../build/host/test_foundation
+test_foundation.c:2:10: fatal error: vsnd_proto.h: No such file or directory
+    2 | #include "vsnd_proto.h"
+      |          ^~~~~~~~~~~~~~
+compilation terminated.
+make: *** [Makefile:19: ../../build/host/test_foundation] Error 1
+make: Leaving directory '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-foundation/tests/host'
+make: Entering directory '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-foundation/tests/host'
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_proto.c   -o ../../build/host/test_proto
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_stream.c   -o ../../build/host/test_stream
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_transport.c   -o ../../build/host/test_transport
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_play.c   -o ../../build/host/test_play
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_cap.c   -o ../../build/host/test_cap
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_mixer.c   -o ../../build/host/test_mixer
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_target.c   -o ../../build/host/test_target
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_listen.c   -o ../../build/host/test_listen
+test_proto.c:5: 0 && "5-A proto pending"
+test_stream.c:5: 0 && "5-B stream pending"
+test_transport.c:5: 0 && "5-C transport pending"
+test_play.c:5: 0 && "5-D play pending"
+test_cap.c:5: 0 && "5-E cap pending"
+test_mixer.c:5: 0 && "5-F mixer pending"
+test_target.c:5: 0 && "5-G target pending"
+test_listen.c:5: 0 && "5-H listen pending"
+make: *** [Makefile:15: packages] Error 1
+make: Leaving directory '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-foundation/tests/host'
+| Test | Checks | Result |
+| --- | --- | --- |
+| S0 | Fresh boot and counts | RED (driver missing) |
+| T1 | Core and fake device | RED (not built) |
+| T2 | 440 Hz playback | RED (not built) |
+| T3 | Capture | RED (not built) |
+| T4 | Two playback clients | RED (not built) |
+| T5 | Format matrix and repeated use | RED (not built) |
+| T6 | Recovery | RED (not built) |
+| T7 | Speech check | RED (not built) |
