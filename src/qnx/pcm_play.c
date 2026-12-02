@@ -1,0 +1,518 @@
+#include "vsnd_stream.h"
+#include <errno.h>
+#include <stdbool.h>
+
+enum { PLAY_DEPTH = 2 };
+
+static int play_params(const struct vsnd_pcm_info *offer, unsigned format,
+                       unsigned rate, unsigned channels, uint32_t period,
+                       uint32_t periods, struct vsnd_params *out)
+{
+    if ((format != VSND_FMT_S16 && format != VSND_FMT_S32) ||
+        rate < VSND_RATE_8000 || rate > VSND_RATE_192000 ||
+        channels < 1 || channels > 2 ||
+        channels < offer->channels_min || channels > offer->channels_max ||
+        !(vsnd_get64(offer->formats) & (UINT64_C(1) << format)) ||
+        !(vsnd_get64(offer->rates) & (UINT64_C(1) << rate)))
+        return EINVAL;
+
+    const unsigned frame = (format == VSND_FMT_S16 ? 2 : 4) * channels;
+    if (!period || period % frame || periods < PLAY_DEPTH ||
+        periods > UINT32_MAX / period)
+        return EINVAL;
+
+    *out = (struct vsnd_params){
+        .buffer_bytes = period * periods, .period_bytes = period,
+        .channels = channels, .format = format, .rate = rate
+    };
+    return 0;
+}
+
+static int play_fill(struct vsnd_stream *stream)
+{
+    while ((stream->state == VSND_PREPARED || stream->state == VSND_RUNNING) &&
+           stream->inflight < PLAY_DEPTH) {
+        int error = vsnd_stream_submit(stream);
+        if (error)
+            return error;
+    }
+    return 0;
+}
+
+static int play_complete(struct vsnd_stream *stream, uint64_t ticket,
+                         const struct vsnd_pcm_status *reply, uint32_t written)
+{
+    uint32_t latency;
+    const bool complete = written == sizeof *reply &&
+                          !vsnd_parse_xfer(reply, written, &latency) && !latency;
+    return vsnd_stream_complete(stream, ticket, complete ? VSND_S_OK : VSND_S_IO_ERR);
+}
+
+#ifdef __QNXNTO__
+#include "transport.h"
+#include <pthread.h>
+#include <time.h>
+#include <snd/audio_driver.h>
+
+int vsnd_card_request(HW_CONTEXT_T *hw, const void *request, uint32_t size,
+                      void *reply, uint32_t capacity, uint32_t *written);
+struct pcm_subchn_context *vsnd_card_playback(HW_CONTEXT_T *hw);
+
+struct play_message {
+    struct vsnd_pcm_xfer transfer;
+    struct vsnd_pcm_status status;
+};
+
+struct play_period {
+    uint64_t ticket;
+    bool pending;
+};
+
+struct pcm_subchn_context {
+    HW_CONTEXT_T *hw;
+    struct vsnd_transport *transport;
+    pthread_mutex_t *lock;
+    pthread_cond_t wake;
+    pthread_t worker;
+    bool closing;
+    ado_pcm_t *pcm;
+    ado_pcm_cap_t cap;
+    ado_pcm_config_t config;
+    ado_pcm_subchn_t *subchn;
+    struct vsnd_pcm_info offer;
+    struct vsnd_stream stream;
+    struct vsnd_params params;
+    uint64_t sample_physical;
+    struct play_message *messages;
+    uint64_t message_physical;
+    struct play_period periods[PLAY_DEPTH];
+};
+
+static int send_control(void *context, uint32_t id, enum vsnd_request code,
+                        const struct vsnd_params *params)
+{
+    struct pcm_subchn_context *play = context;
+    union {
+        struct vsnd_pcm_set_params params;
+        struct vsnd_pcm_hdr control;
+    } request;
+    uint32_t size;
+    int error;
+
+    if (code == VSND_PCM_SET_PARAMS) {
+        size = sizeof request.params;
+        error = vsnd_build_params(&request.params, id, params);
+    } else {
+        size = sizeof request.control;
+        error = vsnd_build_control(&request.control, code, id);
+    }
+    struct vsnd_hdr reply;
+    uint32_t written;
+    if (!error)
+        error = vsnd_card_request(play->hw, &request, size, &reply, sizeof reply, &written);
+    if (!error)
+        error = vsnd_parse_status(&reply, written);
+    return error;
+}
+
+static int submit_period(void *context, uint32_t id, uint32_t offset,
+                         uint32_t bytes, uint64_t ticket)
+{
+    struct pcm_subchn_context *play = context;
+    for (unsigned i = 0; i < PLAY_DEPTH; ++i) {
+        struct play_period *period = &play->periods[i];
+        if (period->pending)
+            continue;
+        struct play_message *message = &play->messages[i];
+        const uint64_t physical = play->message_physical + i * sizeof *message;
+        int error = vsnd_build_xfer(&message->transfer, id);
+        if (error)
+            return error;
+        message->status = (struct vsnd_pcm_status){0};
+        const struct vsnd_segment segments[] = {
+            { physical + offsetof(struct play_message, transfer), sizeof message->transfer, false },
+            { play->sample_physical + offset, bytes, false },
+            { physical + offsetof(struct play_message, status), sizeof message->status, true }
+        };
+        error = vsnd_add(play->transport, VSND_TXQ, segments, 3, period);
+        if (!error)
+            *period = (struct play_period){ .ticket = ticket, .pending = true };
+        return error;
+    }
+    return EAGAIN;
+}
+
+static const struct vsnd_stream_ops stream_ops = {
+    .control = send_control, .submit = submit_period
+};
+
+static int fill_tx(struct pcm_subchn_context *play)
+{
+    const uint32_t before = play->stream.inflight;
+    int error = play_fill(&play->stream);
+    if (play->stream.inflight != before) {
+        int notified = vsnd_notify(play->transport, VSND_TXQ);
+        if (!error)
+            error = notified;
+    }
+    return error;
+}
+
+static int take_period(struct pcm_subchn_context *play, unsigned *index, uint32_t *written)
+{
+    void *cookie;
+    int error = vsnd_used(play->transport, VSND_TXQ, &cookie, written);
+    if (error)
+        return error;
+    for (unsigned i = 0; i < PLAY_DEPTH; ++i) {
+        if (cookie == &play->periods[i] && play->periods[i].pending) {
+            play->periods[i].pending = false;
+            *index = i;
+            return 0;
+        }
+    }
+    return EPROTO;
+}
+
+/* RELEASE returns all submitted buffers before its control reply. */
+static int reclaim_tx(struct pcm_subchn_context *play)
+{
+    unsigned index;
+    uint32_t written;
+    int error;
+    do {
+        error = take_period(play, &index, &written);
+    } while (!error);
+    if (error != EAGAIN)
+        return error;
+    for (unsigned i = 0; i < PLAY_DEPTH; ++i)
+        if (play->periods[i].pending)
+            return EIO;
+    return 0;
+}
+
+/* STOP can be followed by a new prepare on the same sound manager handle. */
+static int unprepare(struct pcm_subchn_context *play)
+{
+    struct vsnd_stream *stream = &play->stream;
+    int error = 0;
+    if (stream->state == VSND_RUNNING)
+        error = vsnd_stream_apply(stream, VSND_STOP, NULL);
+    if (!error && (stream->state == VSND_STOPPED || stream->state == VSND_PREPARED)) {
+        error = vsnd_stream_apply(stream, VSND_RELEASE, NULL);
+        if (!error)
+            error = reclaim_tx(play);
+    }
+    return error;
+}
+
+static const struct {
+    int hz;
+    uint32_t mask;
+} rates[] = {
+    [VSND_RATE_8000] = { 8000, ADO_PCM_RATE_8000 },
+    [VSND_RATE_11025] = { 11025, ADO_PCM_RATE_11025 },
+    [VSND_RATE_16000] = { 16000, ADO_PCM_RATE_16000 },
+    [VSND_RATE_22050] = { 22050, ADO_PCM_RATE_22050 },
+    [VSND_RATE_32000] = { 32000, ADO_PCM_RATE_32000 },
+    [VSND_RATE_44100] = { 44100, ADO_PCM_RATE_44100 },
+    [VSND_RATE_48000] = { 48000, ADO_PCM_RATE_48000 },
+    [VSND_RATE_64000] = { 64000, ADO_PCM_RATE_64000 },
+    [VSND_RATE_88200] = { 88200, ADO_PCM_RATE_88200 },
+    [VSND_RATE_96000] = { 96000, ADO_PCM_RATE_96000 },
+    [VSND_RATE_176400] = { 176400, ADO_PCM_RATE_176400 },
+    [VSND_RATE_192000] = { 192000, ADO_PCM_RATE_192000 }
+};
+
+static int32_t acquire(HW_CONTEXT_T *hw, struct pcm_subchn_context **context,
+                       ado_pcm_hw_params_t *params, ado_pcm_subchn_t *subchn, uint32_t *why)
+{
+    struct pcm_subchn_context *play = vsnd_card_playback(hw);
+    *context = NULL;
+    unsigned format;
+    switch (params->format.format) {
+    case SND_PCM_FORMAT_S16_LE: format = VSND_FMT_S16; break;
+    case SND_PCM_FORMAT_S32_LE: format = VSND_FMT_S32; break;
+    default:
+        *why = ADO_PCM_PARAMS_BAD_FORMAT;
+        return EINVAL;
+    }
+    unsigned rate = VSND_RATE_8000;
+    while (rate <= VSND_RATE_192000 && rates[rate].hz != params->format.rate)
+        ++rate;
+    if (rate > VSND_RATE_192000 || !(play->cap.rates & rates[rate].mask)) {
+        *why = ADO_PCM_PARAMS_BAD_RATE;
+        return EINVAL;
+    }
+    if (params->format.voices < (int32_t)play->cap.min_voices ||
+        params->format.voices > (int32_t)play->cap.max_voices) {
+        *why = ADO_PCM_PARAMS_BAD_VOICES;
+        return EINVAL;
+    }
+    struct vsnd_params geometry;
+    int error = play_params(&play->offer, format, rate, params->format.voices,
+                            params->frag_size, params->nfrags, &geometry);
+    if (error || geometry.buffer_bytes > play->cap.max_dma_size) {
+        *why = ADO_PCM_PARAMS_BAD_FORMAT;
+        return EINVAL;
+    }
+
+    pthread_mutex_lock(play->lock);
+    *why = ADO_PCM_PARAMS_NO_CHANNEL;
+    error = play->subchn ? EBUSY : ado_subchn_buf_alloc(subchn, params, ADO_BUF_DMA_SAFE);
+    if (!error && (params->pcmbuf.size < geometry.buffer_bytes ||
+                   (uint64_t)params->pcmbuf.phys_addr > UINT64_MAX - (geometry.buffer_bytes - 1))) {
+        ado_subchn_buf_free(subchn);
+        error = EINVAL;
+    }
+    if (!error) {
+        play->subchn = subchn;
+        play->sample_physical = params->pcmbuf.phys_addr;
+        play->params = geometry;
+        *context = play;
+    }
+    pthread_mutex_unlock(play->lock);
+    return error;
+}
+
+static int32_t release(HW_CONTEXT_T *hw, struct pcm_subchn_context *play)
+{
+    (void)hw;
+    pthread_mutex_lock(play->lock);
+    int error = unprepare(play);
+    if (!error)
+        error = reclaim_tx(play);
+    if (!error && play->subchn) {
+        /* A failed PREPARE leaves an offer with no outstanding transfers. */
+        if (play->stream.state == VSND_CONFIGURED)
+            vsnd_stream_apply(&play->stream, VSND_RESET, NULL);
+        ado_subchn_buf_free(play->subchn);
+        play->subchn = NULL;
+    }
+    pthread_mutex_unlock(play->lock);
+    return error;
+}
+
+static int32_t prepare(HW_CONTEXT_T *hw, struct pcm_subchn_context *play)
+{
+    (void)hw;
+    pthread_mutex_lock(play->lock);
+    int error = unprepare(play);
+    if (!error && play->stream.state == VSND_IDLE)
+        error = vsnd_stream_apply(&play->stream, VSND_CONFIGURE, &play->params);
+    if (!error)
+        error = vsnd_stream_apply(&play->stream, VSND_PREPARE, NULL);
+    pthread_mutex_unlock(play->lock);
+    return error;
+}
+
+static int32_t trigger(HW_CONTEXT_T *hw, struct pcm_subchn_context *play,
+                       enum pcm_trigger command)
+{
+    (void)hw;
+    pthread_mutex_lock(play->lock);
+    int error = 0;
+    if (command == ADO_PCM_TRIGGER_GO) {
+        if (play->stream.state == VSND_PREPARED) {
+            error = fill_tx(play);
+            if (!error)
+                error = vsnd_stream_apply(&play->stream, VSND_START, NULL);
+        } else {
+            error = EINVAL;
+        }
+    } else if (play->stream.state == VSND_RUNNING) {
+        error = vsnd_stream_apply(&play->stream, VSND_STOP, NULL);
+    }
+    pthread_cond_signal(&play->wake);
+    pthread_mutex_unlock(play->lock);
+    return error;
+}
+
+static uint32_t position(HW_CONTEXT_T *hw, struct pcm_subchn_context *play,
+                         const ado_pcm_hw_params_t *params, uint32_t *level)
+{
+    (void)hw;
+    (void)params;
+    if (level)
+        *level = 0;
+    pthread_mutex_lock(play->lock);
+    uint32_t offset = play->stream.position;
+    pthread_mutex_unlock(play->lock);
+    return offset;
+}
+
+static ado_pcm_hw_t callbacks = {
+    .acquire = acquire, .release = release, .prepare = prepare,
+    .trigger = trigger, .position = position
+};
+
+static void service_tx(struct pcm_subchn_context *play)
+{
+    if (ado_pcm_trylock(play->pcm, ADO_PCM_CHANNEL_PLAYBACK) != EOK)
+        return;
+    /* The sound manager can call position or stop from dma_interrupt.
+     * Keep the channel locked and drop our lock around that call. */
+    pthread_mutex_lock(play->lock);
+    unsigned index;
+    uint32_t written;
+    int error;
+    while (!play->closing && play->stream.state == VSND_RUNNING &&
+           (error = take_period(play, &index, &written)) == 0) {
+        error = play_complete(&play->stream, play->periods[index].ticket,
+                              &play->messages[index].status, written);
+        if (!error) {
+            ado_pcm_subchn_t *subchn = play->subchn;
+            pthread_mutex_unlock(play->lock);
+            dma_interrupt(subchn);
+            pthread_mutex_lock(play->lock);
+        }
+        if (error)
+            ado_error_fmt("vsnd: playback completion error %d", error);
+
+        if (!play->closing && play->stream.state == VSND_RUNNING) {
+            error = fill_tx(play);
+            if (error) {
+                ado_error_fmt("vsnd: playback queue error %d", error);
+                break;
+            }
+        }
+    }
+    pthread_mutex_unlock(play->lock);
+    ado_pcm_unlock(play->pcm, ADO_PCM_CHANNEL_PLAYBACK);
+}
+
+static void *play_worker(void *context)
+{
+    struct pcm_subchn_context *play = context;
+    pthread_mutex_lock(play->lock);
+    while (!play->closing) {
+        if (play->stream.state != VSND_RUNNING) {
+            pthread_cond_wait(&play->wake, play->lock);
+            continue;
+        }
+        /* A shared interrupt can miss a wake. Recheck for returned periods
+         * while running. Only a returned buffer can advance playback. */
+        struct timespec deadline;
+        clock_gettime(CLOCK_MONOTONIC, &deadline);
+        deadline.tv_nsec += 1000000;
+        if (deadline.tv_nsec >= 1000000000) {
+            deadline.tv_nsec -= 1000000000;
+            ++deadline.tv_sec;
+        }
+        pthread_cond_clockwait(&play->wake, play->lock, CLOCK_MONOTONIC, &deadline);
+        pthread_mutex_unlock(play->lock);
+        service_tx(play);
+        pthread_mutex_lock(play->lock);
+    }
+    pthread_mutex_unlock(play->lock);
+    return NULL;
+}
+
+void vsnd_play_wake(struct pcm_subchn_context *play)
+{
+    pthread_mutex_lock(play->lock);
+    pthread_cond_signal(&play->wake);
+    pthread_mutex_unlock(play->lock);
+}
+
+void vsnd_play_quiesce(struct pcm_subchn_context *play)
+{
+    if (play) {
+        pthread_mutex_lock(play->lock);
+        play->closing = true;
+        pthread_cond_signal(&play->wake);
+        pthread_mutex_unlock(play->lock);
+        pthread_join(play->worker, NULL);
+    }
+}
+
+void vsnd_play_destroy(struct pcm_subchn_context *play)
+{
+    if (play) {
+        if (play->messages != MAP_FAILED)
+            munmap(play->messages, sizeof(struct play_message) * PLAY_DEPTH);
+        pthread_cond_destroy(&play->wake);
+        free(play);
+    }
+}
+
+ado_pcm_t *vsnd_play_pcm(struct pcm_subchn_context *play)
+{
+    return play->pcm;
+}
+
+int vsnd_play_register(HW_CONTEXT_T *hw, ado_card_t *card, struct vsnd_transport *transport,
+                       pthread_mutex_t *lock, uint32_t id, const struct vsnd_pcm_info *offer,
+                       struct pcm_subchn_context **out)
+{
+    ado_pcm_cap_t cap = {
+        .chn_flags = SNDRV_PCM_INFO_BLOCK_TRANSFER | SNDRV_PCM_INFO_INTERLEAVED |
+                     SNDRV_PCM_INFO_MMAP | SNDRV_PCM_INFO_MMAP_VALID,
+        .min_voices = offer->channels_min, .max_voices = offer->channels_max > 2 ? 2 : offer->channels_max,
+        .min_fragsize = 64, .max_fragsize = 65536, .min_frags = PLAY_DEPTH,
+        .max_dma_size = 262144
+    };
+    const uint64_t formats = vsnd_get64(offer->formats);
+    if (formats & (UINT64_C(1) << VSND_FMT_S16))
+        cap.formats |= ADO_PCM_FMTBIT_S16_LE;
+    if (formats & (UINT64_C(1) << VSND_FMT_S32))
+        cap.formats |= ADO_PCM_FMTBIT_S32_LE;
+    for (unsigned i = VSND_RATE_8000; i <= VSND_RATE_192000; ++i) {
+        if (vsnd_get64(offer->rates) & (UINT64_C(1) << i)) {
+            cap.rates |= rates[i].mask;
+            if (!cap.min_rate)
+                cap.min_rate = rates[i].hz;
+            cap.max_rate = rates[i].hz;
+        }
+    }
+    if (!cap.formats || !cap.rates || cap.min_voices > cap.max_voices)
+        return ENOTSUP;
+
+    struct pcm_subchn_context *play = calloc(1, sizeof *play);
+    if (!play)
+        return ENOMEM;
+    int error = pthread_cond_init(&play->wake, NULL);
+    if (error) {
+        free(play);
+        return error;
+    }
+    const size_t bytes = sizeof(struct play_message) * PLAY_DEPTH;
+    play->messages = mmap(NULL, bytes, PROT_READ | PROT_WRITE | PROT_NOCACHE,
+                          MAP_SHARED | MAP_ANON | MAP_PHYS, NOFD, 0);
+    error = errno;
+    if (play->messages == MAP_FAILED)
+        goto fail;
+    off64_t physical;
+    size_t contiguous;
+    if (mem_offset64(play->messages, NOFD, bytes, &physical, &contiguous) == -1) {
+        error = errno;
+        goto fail;
+    }
+    if (contiguous < bytes) {
+        error = EIO;
+        goto fail;
+    }
+    play->hw = hw;
+    play->transport = transport;
+    play->lock = lock;
+    play->message_physical = physical;
+    play->offer = *offer;
+    play->cap = cap;
+    play->config = (ado_pcm_config_t){ .subchns = 1, .capabilities = &play->cap, .hw_funcs = &callbacks };
+    vsnd_stream_init(&play->stream, id, VSND_OUTPUT, &stream_ops, play);
+    *out = play;
+    play->pcm = ado_pcm_create(card, "Virtio playback", 0, "virtio", &play->config, NULL);
+    if (play->pcm) {
+        error = pthread_create(&play->worker, NULL, play_worker, play);
+        if (!error)
+            return 0;
+        ado_pcm_destroy(play->pcm);
+    } else {
+        error = errno ? errno : EIO;
+    }
+    *out = NULL;
+fail:
+    vsnd_play_destroy(play);
+    return error;
+}
+#endif
