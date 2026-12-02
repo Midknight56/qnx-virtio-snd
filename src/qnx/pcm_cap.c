@@ -509,10 +509,8 @@ free_cap:
     return error;
 }
 
-void vsnd_capture_destroy(struct vsnd_capture *cap)
+void vsnd_capture_quiesce(struct vsnd_capture *cap)
 {
-    if (!cap)
-        return;
     pthread_mutex_lock(&capture_list_lock);
     for (struct vsnd_capture **link = &capture_list; *link; link = &(*link)->next) {
         if (*link == cap) {
@@ -530,14 +528,14 @@ void vsnd_capture_destroy(struct vsnd_capture *cap)
     pthread_mutex_lock(cap->transport_lock);
     (void)cap_stop(cap);
     pthread_mutex_unlock(cap->transport_lock);
-    /* The card resets the transport on teardown. Keep device owned memory
-     * pinned if a command fault prevented the device from returning it. */
-    if (cap->rx.ticket)
-        return;
-    if (cap->subchn)
-        ado_subchn_buf_free(cap->subchn);
-    ado_pcm_destroy(cap->pcm);
-    ado_munmap_phys(cap->card, cap->records, sizeof *cap->records);
+}
+
+void vsnd_capture_destroy(struct vsnd_capture *cap, bool device_reset)
+{
+    /* The sound manager tears down the registered PCM and its subchannel.
+     * Keep our mapped records pinned if the device may still use them. */
+    if (device_reset || !cap->rx.ticket)
+        ado_munmap_phys(cap->card, cap->records, sizeof *cap->records);
     pthread_cond_destroy(&cap->wake);
     pthread_mutex_destroy(&cap->lock);
     free(cap);

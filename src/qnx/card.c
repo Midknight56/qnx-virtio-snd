@@ -14,7 +14,8 @@ struct vsnd_capture;
 int vsnd_capture_register(ado_card_t *card, struct vsnd_transport *transport,
                           uint32_t stream_id, const struct vsnd_pcm_info *offer,
                           struct vsnd_capture **out) __attribute__((weak));
-void vsnd_capture_destroy(struct vsnd_capture *capture) __attribute__((weak));
+void vsnd_capture_quiesce(struct vsnd_capture *capture) __attribute__((weak));
+void vsnd_capture_destroy(struct vsnd_capture *capture, bool device_reset) __attribute__((weak));
 void vsnd_capture_wake(struct vsnd_capture *capture) __attribute__((weak));
 int vsnd_mixer_register(ado_card_t *card, ado_pcm_t *playback) __attribute__((weak));
 
@@ -270,11 +271,11 @@ int32_t card_dll_destroy(HW_CONTEXT_T *hw)
     if (hw) {
         vsnd_irq_detach(hw->transport);
         vsnd_play_quiesce(hw->playback);
-        /* Capture stops its worker and returns buffers while control is live. */
-        if (hw->capture && vsnd_capture_destroy)
-            vsnd_capture_destroy(hw->capture);
+        /* Capture can still send stop and release while control is live. */
+        if (hw->capture && vsnd_capture_quiesce)
+            vsnd_capture_quiesce(hw->capture);
         atomic_store(&hw->closing, true);
-        (void)vsnd_reset(hw->transport);
+        const bool device_reset = vsnd_reset(hw->transport) == 0;
         pthread_mutex_lock(&card_list_lock);
         HW_CONTEXT_T **link = &card_list;
         while (*link && *link != hw)
@@ -284,6 +285,8 @@ int32_t card_dll_destroy(HW_CONTEXT_T *hw)
         pthread_mutex_unlock(&card_list_lock);
         vsnd_close(hw->transport);
         vsnd_play_destroy(hw->playback);
+        if (hw->capture && vsnd_capture_destroy)
+            vsnd_capture_destroy(hw->capture, device_reset);
         if (hw->control != MAP_FAILED)
             munmap(hw->control, sizeof *hw->control);
         pthread_mutex_destroy(&hw->lock);
