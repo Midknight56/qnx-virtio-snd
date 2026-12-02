@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.." || exit 1
 
 skeleton() (
     set -eu
-    name=${VSND_VM:-helper-lane1-2}
+    name=${VSND_VM:-vsnd-gate}
     [[ $name =~ ^[a-z0-9][a-z0-9-]{0,30}$ ]] || { echo "invalid machine name"; exit 2; }
     exec 9>"${TMPDIR:-/tmp}/vsnd-gate-$name.lock"
     flock -n 9 || { echo "machine reserved: $name"; exit 1; }
