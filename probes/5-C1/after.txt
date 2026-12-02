@@ -1,0 +1,5 @@
+transport=modern
+offered=0x79000000 0x00000101 0x00000000 0x00000000
+accepted=0x00000000 0x00000001 0x00000000 0x00000000
+jacks=0 streams=2 chmaps=0
+PASS: modern transport, features and counts
