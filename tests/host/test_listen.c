@@ -1,7 +1,9 @@
 #include "check.h"
 
+#include <stdlib.h>
+
 int main(void)
 {
-    CHECK(0 && "5-H listen pending");
+    CHECK(system("python3 -B ../target/t7_test_wer.py") == 0);
     return 0;
 }
