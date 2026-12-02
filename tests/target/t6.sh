@@ -16,7 +16,18 @@ for hz in 440 660; do
         --format S32 --seconds 6 --frequency "$hz"
 done
 
+sound_process_id() {
+    qvm sudo "$name" 'pidin -p io-snd ar' |
+        awk '$1 ~ /^[0-9]+$/ && $2 ~ /(^|\/)io-snd$/ { print $1 }'
+}
+
 kill_player() {
+    local sound_pid
+    sound_pid=$(sound_process_id) || return 1
+    [[ $sound_pid =~ ^[0-9]+$ ]] || {
+        echo 'FAIL: expected one sound service process before the player kill'
+        return 1
+    }
     qvm ssh "$name" 'aplay -q --fatal-errors -D hw:0,0 --period-size=960 --buffer-size=3840 /tmp/tone-660.wav </dev/null >/tmp/player.log 2>&1 & echo $! > /tmp/player.pid' ||
         return 1
     for ((i=0; i<30; ++i)); do
@@ -39,6 +50,39 @@ kill_player() {
             sleep 1
         done' || return 1
     sleep 1
+    [[ $(sound_process_id) == "$sound_pid" ]] || {
+        echo 'FAIL: sound service process changed after the player kill'
+        return 1
+    }
+}
+
+recorded_prefix() {
+    # The recorder can still hold samples from the killed player in memory.
+    # Match its tone in the closed recording to find the actual boundary.
+    python3 - "$work/out.wav" "$input/tone-660.wav" <<'PY'
+import struct
+import sys
+import wave
+
+
+def frames(path, width, layout):
+    with wave.open(path, "rb") as wav:
+        if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (48000, 2, width):
+            raise SystemExit("FAIL: unexpected recovery recording format")
+        return struct.iter_unpack(layout, wav.readframes(wav.getnframes()))
+
+
+recorded = frames(sys.argv[1], 2, "<hh")
+marker = frames(sys.argv[2], 4, "<ii")
+for offset, (actual, expected) in enumerate(zip(recorded, marker)):
+    if any(abs(sample - (reference >> 16)) > 1 for sample, reference in zip(actual, expected)):
+        if offset < 48:
+            raise SystemExit("FAIL: missing tone from the killed player")
+        print(offset)
+        break
+else:
+    raise SystemExit("FAIL: no transition to the replacement player")
+PY
 }
 
 restart_sound() {
@@ -59,7 +103,7 @@ reset_device() {
 }
 
 recovery_case() (
-    local action=$1 prefix=0 size settings=()
+    local action=$1 prefix=0 settings=()
     work=$(mktemp -d) || exit 1
     trap guest_cleanup EXIT
     if [[ $action == reset_device ]]; then
@@ -68,16 +112,13 @@ recovery_case() (
     audio_guest 48000 2 "${settings[@]}" || exit 1
     qvm put "$name" "$input/tone-440.wav" "$input/tone-660.wav" /tmp || exit 1
     "$@" || exit 1
-    if [[ -s $work/out.wav ]]; then
-        size=$(stat -c %s "$work/out.wav") || exit 1
-        # The recording has a 44 byte header and four bytes per stereo frame.
-        (( size >= 44 && (size - 44) % 4 == 0 )) || exit 1
-        prefix=$(( (size - 44) / 4 ))
-    fi
     timeout 25 qvm ssh "$name" \
         'aplay --fatal-errors -D hw:0,0 --period-size=960 --buffer-size=3840 /tmp/tone-440.wav' ||
         exit 1
     guest_down
+    if [[ $action == kill_player ]]; then
+        prefix=$(recorded_prefix) || exit 1
+    fi
     python3 tests/target/wavcheck.py "$work/out.wav" --rate 48000 --channels 2 \
         --format S16 --frequency 440 --rms-min 0.255 --rms-max 0.263 \
         --lead-ms "$(awk -v frames="$prefix" 'BEGIN {printf "%.9f", frames / 48}')" \

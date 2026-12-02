@@ -78,6 +78,7 @@ struct pcm_subchn_context {
     ado_pcm_t *pcm;
     ado_pcm_cap_t cap;
     ado_pcm_config_t config;
+    const ado_pcm_chmap_t *chmaps[3];
     ado_pcm_subchn_t *subchn;
     struct vsnd_pcm_info offer;
     struct vsnd_stream stream;
@@ -498,7 +499,12 @@ int vsnd_play_register(HW_CONTEXT_T *hw, ado_card_t *card, struct vsnd_transport
     play->message_physical = physical;
     play->offer = *offer;
     play->cap = cap;
-    play->config = (ado_pcm_config_t){ .subchns = 1, .capabilities = &play->cap, .hw_funcs = &callbacks };
+    for (uint32_t voices = cap.min_voices; voices <= cap.max_voices; ++voices)
+        play->chmaps[voices - cap.min_voices] = ado_pcm_get_default_chmap(voices);
+    play->config = (ado_pcm_config_t){
+        .subchns = 1, .capabilities = &play->cap,
+        .hw_funcs = &callbacks, .chmap_list = play->chmaps,
+    };
     vsnd_stream_init(&play->stream, id, VSND_OUTPUT, &stream_ops, play);
     *out = play;
     play->pcm = ado_pcm_create(card, "Virtio playback", 0, "virtio", &play->config, NULL);
