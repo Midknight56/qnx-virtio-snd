@@ -1,0 +1,9 @@
+Lead T2 on main after the ENOSYS fix, fresh guest, 2 Dec 2026
+player exit=0
+PASS format: 48000 Hz, 2 channels, 16 bits
+PASS frequency: 440.000000, 440.000000 Hz
+PASS RMS: 0.258947, 0.258947 (expected 0.255 to 0.263)
+PASS silence: 0.020833, 0.020833 ms (limit under 1 ms)
+PASS frames: 287680 of 288000 (+320 short, allowed 0 to 960)
+
+Before the fix: card_dll_init(275): vsnd: stream registration error 89 (ENOSYS from capture), no /dev/snd/controlC0.

@@ -178,8 +178,13 @@ static int register_streams(HW_CONTEXT_T *hw, ado_card_t *card, uint32_t streams
         return ENODEV;
     if (input_id != UINT32_MAX && vsnd_capture_register) {
         int error = vsnd_capture_register(card, hw->transport, input_id, &input, &hw->capture);
-        if (error)
+        /* Capture returns ENOSYS until the card supplies its calls (5-J). Play without it. */
+        if (error == ENOSYS) {
+            ado_error_fmt("vsnd: capture not joined to the card yet, playback only");
+            hw->capture = NULL;
+        } else if (error) {
             return error;
+        }
     }
     if (vsnd_mixer_register)
         return vsnd_mixer_register(card, vsnd_play_pcm(hw->playback));
