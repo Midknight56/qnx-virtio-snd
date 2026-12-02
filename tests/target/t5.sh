@@ -41,8 +41,8 @@ if (( long )); then
     tone minute.wav 48000 2 S32 60
     dd if="$work/minute.wav" of="$work/minute.raw" bs=1M skip=44 iflag=skip_bytes status=none
     audio_guest 48000 2
-    qvm put "$name" "$work/minute.raw" /tmp
-    QVM_TIMEOUT=3900 qvm ssh "$name" '
+    "${QVM[@]}" put "$name" "$work/minute.raw" /tmp
+    QVM_TIMEOUT=3900 "${QVM[@]}" ssh "$name" '
         repeat() {
             i=0
             while [ "$i" -lt 60 ]; do
@@ -61,14 +61,14 @@ fi
 
 direct_playback() {
     stop_sound TERM || return 1
-    qvm sudo "$name" 'cp /tmp/io_snd_virtio.conf /tmp/vsnd-direct.conf &&
+    "${QVM[@]}" sudo "$name" 'cp /tmp/io_snd_virtio.conf /tmp/vsnd-direct.conf &&
         echo disable_sw_mixer=1 >> /tmp/vsnd-direct.conf' || return 1
     start_sound vsnd-direct.conf
 }
 
 audio_guest 48000 2
 direct_playback
-offer=$(qvm ssh "$name" 'aplay --dump-hw-params --fatal-errors -D hw:0,0 -t raw -f S32_LE -r48000 -c2 /dev/null' 2>&1)
+offer=$("${QVM[@]}" ssh "$name" 'aplay --dump-hw-params --fatal-errors -D hw:0,0 -t raw -f S32_LE -r48000 -c2 /dev/null' 2>&1)
 guest_down
 
 # 5 C4 lists these rates in the playback offer. Require all eight in the live offer as well.
@@ -90,8 +90,8 @@ matrix_case() (
     tone matrix.wav "$rate" "$channels" "$format" 2 || exit 1
     audio_guest "$rate" "$channels" || exit 1
     direct_playback || exit 1
-    qvm put "$name" "$work/matrix.wav" /tmp || exit 1
-    timeout 25 qvm ssh "$name" \
+    "${QVM[@]}" put "$name" "$work/matrix.wav" /tmp || exit 1
+    timeout 25 "${QVM[@]}" ssh "$name" \
         "aplay --fatal-errors -D hw:0,0 --period-size=$period --buffer-size=$((4 * period)) /tmp/matrix.wav" ||
         exit 1
     guest_down
@@ -112,8 +112,8 @@ done
 
 tone cycle.wav 48000 2 S32 0.16
 audio_guest 48000 2
-qvm put "$name" "$work/cycle.wav" /tmp
-QVM_TIMEOUT=900 qvm ssh "$name" '
+"${QVM[@]}" put "$name" "$work/cycle.wav" /tmp
+QVM_TIMEOUT=900 "${QVM[@]}" ssh "$name" '
     i=0
     while [ "$i" -lt 1000 ]; do
         aplay -q --fatal-errors -D hw:0,0 --period-size=960 --buffer-size=3840 /tmp/cycle.wav ||

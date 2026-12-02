@@ -18,7 +18,7 @@ trap 'exit 143' TERM
 python3 tests/target/tone.py "$work/vsnd-440-s32.wav" --rate 48000 --channels 2 \
     --format S32 --seconds 6 --frequency 440
 audio_guest 48000 2 -qmp "unix:$work/monitor,server=on,wait=off"
-qvm put "$name" "$work/vsnd-440-s32.wav" /tmp
+"${QVM[@]}" put "$name" "$work/vsnd-440-s32.wav" /tmp
 
 monitor() {
     python3 - "$work/monitor" "$1" <<'PY'
@@ -80,9 +80,9 @@ for ((i=1; i<=count; ++i)); do
     monitor "wavcapture $take snd0 48000 16 2"
     captures=$(monitor 'info capture')
     [[ $captures == *"$take"* ]] || { echo 'Could not start the recording'; exit 1; }
-    active=$(systemctl list-units --type=service --state=active --no-legend 'qvm-*' | wc -l)
+    active=$(guest_count)
     status=0
-    timeout 25 qvm ssh "$name" \
+    timeout 25 "${QVM[@]}" ssh "$name" \
         'aplay --fatal-errors -D hw:0,0 --period-size=960 --buffer-size=3840 /tmp/vsnd-440-s32.wav' \
         >"$work/player.log" 2>&1 || status=$?
     hang=no
@@ -94,7 +94,7 @@ for ((i=1; i<=count; ++i)); do
     monitor 'stopcapture 0'
     if ((status)); then
         cat "$work/player.log"
-        timeout 8 qvm sudo "$name" slog2info |
+        timeout 8 "${QVM[@]}" sudo "$name" slog2info |
             sed -n 's/.*\(vsnd: playback.*\)/\1/p' | tail -80 || true
     fi
     checked=0

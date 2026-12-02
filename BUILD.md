@@ -7,6 +7,21 @@
 | Toolchain | qcc (`ntox86_64`), from the SDP |
 | Host | Ubuntu 22.04 or 24.04 (WSL2 works) |
 
+## Guest setup
+
+Install the packages for running guests.
+
+```sh
+sudo apt install qemu-system-x86 qemu-utils sshpass python3-pil
+```
+
+Set `QVM_IMG` to the QNX 8.0 quick start output folder. It must contain
+`ifs.bin` and `disk-qemu`.
+
+```sh
+export QVM_IMG=/path/to/output
+```
+
 ## Steps
 
 1. Install SDP 8.0 and the quick start image for QEMU with the QNX Software Center.

@@ -13,7 +13,7 @@ skeleton() (
     guest_up --sound || exit $?
     scripts/deploy.sh "$name" || { echo "driver deployment incomplete"; exit 1; }
     for ((i=0; i<10; ++i)); do
-        if counts=$(qvm sudo "$name" slog2info | grep -Eo 'vsnd: jacks=[0-9]+ streams=[0-9]+ chmaps=[0-9]+' | tail -1) && [[ -n $counts ]]; then
+        if counts=$("${QVM[@]}" sudo "$name" slog2info | grep -Eo 'vsnd: jacks=[0-9]+ streams=[0-9]+ chmaps=[0-9]+' | tail -1) && [[ -n $counts ]]; then
             echo "$counts"
             [[ $counts == 'vsnd: jacks=0 streams=2 chmaps=0' ]]
             return $?
@@ -44,10 +44,10 @@ with wave.open(sys.argv[1], "wb") as wav:
     wav.setparams((1, 2, rate, 0, "NONE", ""))
     wav.writeframes(samples.tobytes())
 PY
-    qvm put "$name" "$work/vsnd-440.wav" /tmp
+    "${QVM[@]}" put "$name" "$work/vsnd-440.wav" /tmp
     echo '440 Hz, 48000 frames per second, mono, 6 seconds of input'
     echo 'aplay /tmp/vsnd-440.wav'
-    if output=$(qvm ssh "$name" 'aplay /tmp/vsnd-440.wav' 2>&1); then
+    if output=$("${QVM[@]}" ssh "$name" 'aplay /tmp/vsnd-440.wav' 2>&1); then
         echo 'unexpected playback before deployment'
         exit 1
     else
@@ -83,14 +83,6 @@ mkdir -p build || exit 1
 log_dir=build/gate-$(date +%Y%m%d-%H%M%S-%N)
 mkdir "$log_dir" || exit 1
 red=0
-guest_count() {
-    local listing
-    if listing=$(qvm list 2>/dev/null); then
-        awk '$2 == "active" { count++ } END { print count + 0 }' <<< "$listing"
-    else
-        echo unknown
-    fi
-}
 
 recovery_result() {
     local output=$1 action=$2
@@ -112,7 +104,7 @@ gate_case() {
     shift 2
     local result status output detail guests kill
     local log=$log_dir/$test.log
-    guests=$(guest_count)
+    guests=$(guest_count 2>/dev/null || echo unknown)
     if "$@" >"$log" 2>&1; then
         result=GREEN
     else
@@ -155,7 +147,7 @@ if [[ -f tests/target/t7.sh ]]; then
     gate_case T7 'Speech check' speech
 else
     printf '%s\n' 'tests/target/t7.sh is missing' >"$log_dir/T7.log"
-    gate_row T7 'Speech check' 'RED (not built)' "$(guest_count)"
+    gate_row T7 'Speech check' 'RED (not built)' "$(guest_count 2>/dev/null || echo unknown)"
     ((red+=1))
 fi
 (( red == 0 ))

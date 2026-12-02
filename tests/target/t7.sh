@@ -8,6 +8,7 @@ fi
 
 guest=$1
 cd -- "$(dirname -- "$0")"
+source ./guest.sh
 work=$PWD/t7-work
 mkdir -p -- "$work"
 run=$(mktemp -d "$work/run.XXXXXXXX")
@@ -15,17 +16,17 @@ remote=
 
 finish() {
     if [[ -n $remote ]]; then
-        qvm ssh "$guest" "rm -f '$remote/'*.wav '$remote/'*.raw '$remote/'*.txt '$remote/ggml-base.en.bin'; rmdir '$remote'" || true
+        "${QVM[@]}" ssh "$guest" "rm -f '$remote/'*.wav '$remote/'*.raw '$remote/'*.txt '$remote/ggml-base.en.bin'; rmdir '$remote'" || true
     fi
 }
 trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-info=$(qvm info "$guest")
+info=$("${QVM[@]}" info "$guest")
 recording=$(sed -n 's/^sound=virtio-sound-pci -> //p' <<< "$info")
 if [[ ! -f $recording || ! -r $recording ]]; then
-    echo 'Start the guest with qvm up <guest> --sound to get a readable WAV recording' >&2
+    echo 'Start the guest with bash tools/qvm up <guest> --sound to get a readable WAV recording' >&2
     exit 1
 fi
 if command -v ffmpeg >/dev/null; then
@@ -57,21 +58,21 @@ fetch poison-tree.mp3 "$poem_url" e8f3c18696353f4b4faba91f9654a25d4f2fdc1294fad8
 fetch ggml-base.en.bin "$model_url" a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002
 
 guest_path='PATH="$HOME/bin:$PATH"; export PATH'
-if ! qvm ssh "$guest" "$guest_path; command -v whisper-cli" >"$run/package.log" 2>&1; then
-    if ! qvm sudo "$guest" 'apk --repositories-file /dev/null --repository https://repo.oss.qnx.com/8.0.5/extra add whisper.cpp' \
+if ! "${QVM[@]}" ssh "$guest" "$guest_path; command -v whisper-cli" >"$run/package.log" 2>&1; then
+    if ! "${QVM[@]}" sudo "$guest" 'apk --repositories-file /dev/null --repository https://repo.oss.qnx.com/8.0.5/extra add whisper.cpp' \
         >>"$run/package.log" 2>&1; then
         echo "Could not prepare the guest speech package. See $run/package.log" >&2
         exit 1
     fi
 fi
 
-remote_path=$(qvm ssh "$guest" 'mktemp -d /tmp/vsnd-t7.XXXXXXXX')
+remote_path=$("${QVM[@]}" ssh "$guest" 'mktemp -d /tmp/vsnd-t7.XXXXXXXX')
 if [[ ! $remote_path =~ ^/tmp/vsnd-t7\.[A-Za-z0-9]{8}$ ]]; then
     printf 'unexpected guest work directory\n' >&2
     exit 1
 fi
 remote=$remote_path
-qvm put "$guest" "$work/ggml-base.en.bin" "$remote"
+"${QVM[@]}" put "$guest" "$work/ggml-base.en.bin" "$remote"
 
 play_and_record() {
     local label=$1 fixture=$2 trim=${3:-}
@@ -85,10 +86,10 @@ play_and_record() {
     # The player drains whole periods. Finish the last period with silence.
     frames=$(( (frames + 959) / 960 * 960 ))
     truncate -s "$(( frames * 8 ))" "$raw"
-    qvm put "$guest" "$raw" "$remote"
+    "${QVM[@]}" put "$guest" "$raw" "$remote"
     start=$(python3 -B t7_record.py "$recording")
     # Speech can use a larger buffer because this check scores the words.
-    timeout 75 qvm ssh "$guest" "aplay --fatal-errors -D hw:0,0 -t raw -f S32_LE -r48000 -c2 \
+    timeout 75 "${QVM[@]}" ssh "$guest" "aplay --fatal-errors -D hw:0,0 -t raw -f S32_LE -r48000 -c2 \
         --period-size=960 --buffer-size=7680 '$remote/$label.raw'"
     sleep 0.3
     python3 -B t7_record.py "$recording" "$start" "$frames" "$run/$label-capture.wav"
@@ -98,13 +99,13 @@ play_and_record() {
     fi
     "$ffmpeg" -nostdin -hide_banner -loglevel error -i pipe:0 -ac 1 -ar 16000 -c:a pcm_s16le \
         "$whisper_input" <"$run/$label-capture.wav"
-    qvm put "$guest" "$wave" "$remote"
-    if ! qvm ssh "$guest" "$guest_path; whisper-cli -m '$remote/ggml-base.en.bin' -f '$remote/$label.wav' \
+    "${QVM[@]}" put "$guest" "$wave" "$remote"
+    if ! "${QVM[@]}" ssh "$guest" "$guest_path; whisper-cli -m '$remote/ggml-base.en.bin' -f '$remote/$label.wav' \
         -l en -t 2 -ng -np -otxt -of '$remote/$label'" >"$run/$label-whisper.log" 2>&1; then
         echo "Could not write the $label transcript. See $run/$label-whisper.log" >&2
         exit 1
     fi
-    qvm get "$guest" "$remote/$label.txt" "$run"
+    "${QVM[@]}" get "$guest" "$remote/$label.txt" "$run"
 }
 
 result=0

@@ -13,8 +13,8 @@ trap 'exit 143' TERM
 python3 tests/target/tone.py "$work/vsnd-440-s32.wav" --rate 48000 --channels 2 \
     --format S32 --seconds 6 --frequency 440
 audio_guest 48000 2
-qvm put "$name" "$work/vsnd-440-s32.wav" /tmp
-timeout 25 qvm ssh "$name" \
+"${QVM[@]}" put "$name" "$work/vsnd-440-s32.wav" /tmp
+timeout 25 "${QVM[@]}" ssh "$name" \
     'aplay --fatal-errors -D hw:0,0 --period-size=960 --buffer-size=3840 /tmp/vsnd-440-s32.wav'
 guest_down
 python3 tests/target/wavcheck.py "$work/out.wav" --rate 48000 --channels 2 \

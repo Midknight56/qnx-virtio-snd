@@ -94,10 +94,10 @@ done
 [[ -n $inputs ]] || { echo 'Capture stimulus did not start' >&2; exit 1; }
 
 record='arecord -q -D hw:0,1 -f S16_LE -c 2 -r 48000 --period-size 1920 --buffer-size 7680'
-timeout 20 qvm ssh "$name" "$record -d 1 /tmp/vsnd-t3-warmup.wav"
-timeout 25 qvm ssh "$name" "$record -d 6 /tmp/vsnd-t3.wav"
-qvm get "$name" /tmp/vsnd-t3.wav "$work"
-log=$(qvm sudo "$name" slog2info)
+timeout 20 "${QVM[@]}" ssh "$name" "$record -d 1 /tmp/vsnd-t3-warmup.wav"
+timeout 25 "${QVM[@]}" ssh "$name" "$record -d 6 /tmp/vsnd-t3.wav"
+"${QVM[@]}" get "$name" /tmp/vsnd-t3.wav "$work"
+log=$("${QVM[@]}" sudo "$name" slog2info)
 # The scored take must emit its own count after the warmup count.
 mapfile -t counts < <(sed -nE 's/.*vsnd: capture safety waits=([0-9]+).*/\1/p' <<< "$log")
 if (( ${#counts[@]} < 2 )); then

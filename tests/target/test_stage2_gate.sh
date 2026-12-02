@@ -4,14 +4,14 @@ cd "$(dirname "$0")/../.."
 
 work=$(mktemp -d)
 trap 'rm -r -- "$work"' EXIT
-mkdir -p "$work"/{bin,scripts,tests/target,build/x86_64}
+mkdir -p "$work"/{bin,scripts,tests/target,tools,build/x86_64}
 cp scripts/gate.sh "$work/scripts/"
 cp tests/target/guest.sh "$work/tests/target/"
 printf 'driver\n' > "$work/build/x86_64/sndrv-ctrl-virtio_snd.so"
 export CASE_LOG="$work/calls"
 export PATH="$work/bin:$PATH"
 
-cat > "$work/bin/qvm" <<'SH'
+cat > "$work/tools/qvm" <<'SH'
 #!/usr/bin/env bash
 if [[ $1 == list ]]; then
     printf 'NAME STATE SSH\nfixture-peer active 22200\nfixture-off inactive 22210\n'
@@ -23,8 +23,9 @@ if [[ $1 == up || $1 == down ]]; then
     printf '%s %s\n' "$1" "$2" >> "$CASE_LOG"
 fi
 SH
-cat > "$work/bin/systemctl" <<'SH'
+cat > "$work/bin/qvm" <<'SH'
 #!/usr/bin/env bash
+echo 'Unexpected guest launcher from PATH' >&2
 exit 1
 SH
 cat > "$work/bin/make" <<'SH'
@@ -48,6 +49,13 @@ if [[ ${0##*/} == t6.sh ]]; then
 fi
 SH
 done
+
+if VSND_VM=fixture-peer bash "$work/scripts/gate.sh" S0 > "$work/reserved" 2>&1; then
+    echo 'FAIL: a running guest was accepted'
+    exit 1
+fi
+grep -Fxq 'Guest already in use: fixture-peer' "$work/reserved"
+[[ ! -e $CASE_LOG ]]
 
 set +e
 VSND_VM=stage2-fixture bash "$work/scripts/gate.sh" > "$work/table"

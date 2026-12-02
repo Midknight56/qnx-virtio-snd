@@ -1,5 +1,21 @@
 #!/usr/bin/env bash
 
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd) || return 1
+QVM=(bash "$ROOT/tools/qvm")
+
+guest_active() {
+    "${QVM[@]}" list | awk -v name="$1" '
+        $1 == name && $2 == "active" { active = 1 }
+        END { exit !active }
+    '
+}
+
+guest_count() {
+    local listing
+    listing=$("${QVM[@]}" list) || return 1
+    awk '$2 == "active" { count++ } END { print count + 0 }' <<< "$listing"
+}
+
 guest_lock() {
     if [[ ! $name =~ ^[a-z0-9][a-z0-9-]{0,30}$ ]]; then
         echo 'Expected a guest name as an argument or in VSND_VM' >&2
@@ -7,7 +23,7 @@ guest_lock() {
     fi
     exec 8>"${TMPDIR:-/tmp}/vsnd-gate-$name.lock"
     flock -n 8 || { echo "Guest reserved: $name" >&2; return 1; }
-    if systemctl is-active --quiet "qvm-$name"; then
+    if guest_active "$name"; then
         echo "Guest already in use: $name" >&2
         return 1
     fi
@@ -15,13 +31,13 @@ guest_lock() {
 
 guest_up() {
     local output
-    while ! output=$(qvm up "$name" "$@" 2>&1); do
+    while ! output=$("${QVM[@]}" up "$name" "$@" 2>&1); do
         case "$output" in
             *'limit reached:'*|*' MB free '*) sleep 60 ;;
             *)
-                if systemctl is-active --quiet "qvm-$name" &&
+                if guest_active "$name" &&
                     [[ $output != *'is already up'* ]]; then
-                    qvm down "$name" >/dev/null
+                    "${QVM[@]}" down "$name" >/dev/null
                 fi
                 printf '%s\n' 'Could not start a fresh guest' >&2
                 return 1
@@ -33,7 +49,7 @@ guest_up() {
 
 guest_down() {
     if [[ ${guest_started:-0} == 1 ]]; then
-        qvm down "$name" >/dev/null
+        "${QVM[@]}" down "$name" >/dev/null
         guest_started=0
     fi
 }
@@ -51,7 +67,7 @@ audio_guest() {
 }
 
 stop_sound() {
-    qvm sudo "$name" 'pid=$(slay -p io-snd)
+    "${QVM[@]}" sudo "$name" 'pid=$(slay -p io-snd)
         case "$pid" in ""|*[!0-9]*) exit 1 ;; esac
         kill -'"$1"' "$pid" || exit 1
         i=0
@@ -63,7 +79,7 @@ stop_sound() {
 }
 
 start_sound() {
-    qvm sudo "$name" "io-snd -c /tmp/$1 </dev/null >/tmp/vsnd-start.log 2>&1
+    "${QVM[@]}" sudo "$name" "io-snd -c /tmp/$1 </dev/null >/tmp/vsnd-start.log 2>&1
         waitfor /dev/snd/controlC0 5"
 }
 

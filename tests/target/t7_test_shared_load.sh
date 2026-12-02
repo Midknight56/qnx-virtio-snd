@@ -23,23 +23,23 @@ guest_up -- \
     -device virtio-sound-pci,audiodev=snd0
 
 driver=sndrv-ctrl-virtio_snd.so
-qvm put "$name" "$dest/x86_64/$driver" "$dest/x86_64/vsnd-info" "$dest/io_snd_virtio.conf" /tmp
-qvm sudo "$name" "slay -f io-snd 2>/dev/null || :
+"${QVM[@]}" put "$name" "$dest/x86_64/$driver" "$dest/x86_64/vsnd-info" "$dest/io_snd_virtio.conf" /tmp
+"${QVM[@]}" sudo "$name" "slay -f io-snd 2>/dev/null || :
     cp /tmp/$driver /usr/lib/$driver && chmod 755 /usr/lib/$driver"
-qvm sudo "$name" 'io-snd -c /tmp/io_snd_virtio.conf </dev/null >/tmp/vsnd-start.log 2>&1'
-qvm sudo "$name" 'waitfor /dev/snd/controlC0 5'
-qvm ssh "$name" 'chmod 755 /tmp/vsnd-info && /tmp/vsnd-info'
-qvm get "$name" "/usr/lib/$driver" "$work"
-qvm get "$name" /tmp/io_snd_virtio.conf "$work"
-qvm get "$name" /tmp/vsnd-info "$work"
+"${QVM[@]}" sudo "$name" 'io-snd -c /tmp/io_snd_virtio.conf </dev/null >/tmp/vsnd-start.log 2>&1'
+"${QVM[@]}" sudo "$name" 'waitfor /dev/snd/controlC0 5'
+"${QVM[@]}" ssh "$name" 'chmod 755 /tmp/vsnd-info && /tmp/vsnd-info'
+"${QVM[@]}" get "$name" "/usr/lib/$driver" "$work"
+"${QVM[@]}" get "$name" /tmp/io_snd_virtio.conf "$work"
+"${QVM[@]}" get "$name" /tmp/vsnd-info "$work"
 cmp "$dest/x86_64/$driver" "$work/$driver"
 cmp "$dest/io_snd_virtio.conf" "$work/io_snd_virtio.conf"
 cmp "$dest/x86_64/vsnd-info" "$work/vsnd-info"
 
 python3 tests/target/tone.py "$work/tone.wav" --rate 48000 --channels 2 \
     --format S32 --seconds 6 --frequency 440
-qvm put "$name" "$work/tone.wav" /tmp
-timeout 25 qvm ssh "$name" \
+"${QVM[@]}" put "$name" "$work/tone.wav" /tmp
+timeout 25 "${QVM[@]}" ssh "$name" \
     'aplay --fatal-errors -D hw:0,0 --period-size=960 --buffer-size=3840 /tmp/tone.wav'
 guest_down
 python3 tests/target/wavcheck.py "$work/out.wav" --rate 48000 --channels 2 \

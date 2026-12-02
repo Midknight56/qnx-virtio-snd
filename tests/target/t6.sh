@@ -17,7 +17,7 @@ for hz in 440 660; do
 done
 
 sound_process_id() {
-    qvm sudo "$name" 'pidin -p io-snd ar' |
+    "${QVM[@]}" sudo "$name" 'pidin -p io-snd ar' |
         awk '$1 ~ /^[0-9]+$/ && $2 ~ /(^|\/)io-snd$/ { print $1 }'
 }
 
@@ -28,7 +28,7 @@ kill_player() {
         echo 'FAIL: expected one sound service process before the player kill'
         return 1
     }
-    qvm ssh "$name" 'aplay -q --fatal-errors -D hw:0,0 --period-size=960 --buffer-size=3840 /tmp/tone-660.wav </dev/null >/tmp/player.log 2>&1 & echo $! > /tmp/player.pid' ||
+    "${QVM[@]}" ssh "$name" 'aplay -q --fatal-errors -D hw:0,0 --period-size=960 --buffer-size=3840 /tmp/tone-660.wav </dev/null >/tmp/player.log 2>&1 & echo $! > /tmp/player.pid' ||
         return 1
     for ((i=0; i<30; ++i)); do
         if [[ -f $work/out.wav ]] && [[ $(stat -c %s "$work/out.wav") -gt 44 ]]; then
@@ -40,7 +40,7 @@ kill_player() {
         echo 'FAIL: no sound reached the recording before the player kill'
         return 1
     }
-    qvm ssh "$name" 'pid=$(cat /tmp/player.pid)
+    "${QVM[@]}" ssh "$name" 'pid=$(cat /tmp/player.pid)
         case "$pid" in ""|*[!0-9]*) exit 1 ;; esac
         kill -KILL "$pid" || exit 1
         i=0
@@ -91,7 +91,7 @@ restart_sound() {
 }
 
 latest_sound_init() {
-    qvm sudo "$name" 'slog2info' |
+    "${QVM[@]}" sudo "$name" 'slog2info' |
         awk '/vsnd: jacks=0 streams=2 chmaps=0[[:space:]]*$/ { last = $0 }
             END { if (last == "") exit 1; print last }'
 }
@@ -102,7 +102,7 @@ reset_device() {
     status=$(python3 tests/target/sound_status.py "$work/monitor") || return 1
     [[ $status == ready ]] || { echo 'FAIL: sound device was not ready'; return 1; }
     # Unmounting the card calls card_dll_destroy, which resets the device.
-    qvm sudo "$name" 'umount /dev/snd/controlC0' || return 1
+    "${QVM[@]}" sudo "$name" 'umount /dev/snd/controlC0' || return 1
     status=$(python3 tests/target/sound_status.py "$work/monitor") || return 1
     [[ $status == reset ]] || { echo 'FAIL: sound device status did not clear'; return 1; }
     echo 'PASS: observed the sound device reset'
@@ -120,9 +120,9 @@ recovery_case() (
         settings=(-qmp "unix:$work/monitor,server=on,wait=off")
     fi
     audio_guest 48000 2 "${settings[@]}" || exit 1
-    qvm put "$name" "$input/tone-440.wav" "$input/tone-660.wav" /tmp || exit 1
+    "${QVM[@]}" put "$name" "$input/tone-440.wav" "$input/tone-660.wav" /tmp || exit 1
     "$@" || exit 1
-    timeout 25 qvm ssh "$name" \
+    timeout 25 "${QVM[@]}" ssh "$name" \
         'aplay --fatal-errors -D hw:0,0 --period-size=960 --buffer-size=3840 /tmp/tone-440.wav' ||
         exit 1
     guest_down
