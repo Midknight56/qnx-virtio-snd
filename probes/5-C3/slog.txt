@@ -1,0 +1,3 @@
+card_dll_init(224): dummy: registered one playback PCM without a mixer
+release(117): dummy: closed after 4 periods
+release(117): dummy: closed after 4 periods
