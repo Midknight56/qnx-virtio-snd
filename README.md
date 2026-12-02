@@ -4,11 +4,11 @@
 
 **Technological Implementation**. The driver plays and records audio and lets apps share playback. All 8 gate rows were GREEN in a run that started from a fresh boot. Check it: [Driver](src/qnx/card.c) · [Full test run](evidence/gate-lead-ed02686.md)
 
-**Design**. The driver sends only audio blocks that are ready and leaves space for the app to write more. All twelve takes in the second batch passed. Check it: [Playback code](src/qnx/pcm_play.c) · [Repeat test](evidence/5-O.md)
+**Design**. It loads as one QNX sound card with one config file, and standard players and recorders use it unchanged. Two programs can play at once with volume and mute, and the card recovers when a player is killed, the sound service restarts or the device resets. All three recovery steps passed on a fresh boot. Check it: [Config](conf/io_snd_virtio.conf) · [Recovery results](evidence/5-N.md) · [Full test run](evidence/gate-lead-ed02686.md)
 
-**Potential Impact**. Developers can check how their apps play audio in a virtual machine. The playback test passed all 64 format cases. Check it: [Playback test](tests/target/t5.sh) · [Format results](evidence/5-O4.md)
+**Potential Impact**. Car and industrial teams often build and test QNX software in virtual machines before their hardware is ready. With this driver a QNX guest can play and record through the standard virtio sound device, so audio features such as chimes, warnings and voice can be tested there. The format test passed all 64 recordings and 1000 open, play and close cycles. Check it: [Format test](tests/target/t5.sh) · [Format results](evidence/5-O4.md)
 
-**Innovation & AI Creativity**. The speech check plays a clip through the driver, records the output and checks which words survived. The *A Poison Tree* recording had a word error rate of 0.99%. Check it: [Speech test](tests/target/t7.sh) · [Speech results](evidence/t7-speech.md)
+**Innovation & AI Creativity**. The speech check plays a clip through the driver, records the output and checks which words survived. The two recordings had word error rates of 0.00% and 0.99%. Check it: [Speech test](tests/target/t7.sh) · [Speech results](evidence/t7-speech.md)
 
 ## In short
 

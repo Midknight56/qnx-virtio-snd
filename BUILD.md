@@ -3,7 +3,7 @@
 | Item | Value |
 | --- | --- |
 | QNX version | QNX Software Development Platform 8.0 (free QNX Everywhere licence) |
-| Target | QEMU, x86_64, the QNX 8.0 quick start image __QSTI_VERSION__ __ALSO__ |
+| Target | QEMU, x86_64, the QNX 8.0 quick start image 0.5.0, stock QEMU 8.2.2 on Ubuntu 24.04 |
 | Toolchain | qcc (`ntox86_64`), from the SDP |
 | Host | Ubuntu 22.04 or 24.04 (WSL2 works) |
 
