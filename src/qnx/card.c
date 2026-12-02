@@ -1,9 +1,198 @@
 #include "transport.h"
 #include <inttypes.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <time.h>
 #include <snd/audio_driver.h>
 
-/* io-snd passes the hardware context back to destroy. */
-struct hw_context { struct vsnd_transport *transport; };
+struct vsnd_capture;
+int vsnd_capture_register(ado_card_t *card, struct vsnd_transport *transport,
+                          uint32_t stream_id, const struct vsnd_pcm_info *offer,
+                          struct vsnd_capture **out) __attribute__((weak));
+void vsnd_capture_destroy(struct vsnd_capture *capture) __attribute__((weak));
+int vsnd_mixer_register(ado_card_t *card, ado_pcm_t *playback) __attribute__((weak));
+
+int vsnd_play_register(HW_CONTEXT_T *hw, ado_card_t *card, struct vsnd_transport *transport,
+                       pthread_mutex_t *lock, uint32_t id, const struct vsnd_pcm_info *offer,
+                       struct pcm_subchn_context **out);
+void vsnd_play_wake(struct pcm_subchn_context *play);
+void vsnd_play_quiesce(struct pcm_subchn_context *play);
+void vsnd_play_destroy(struct pcm_subchn_context *play);
+ado_pcm_t *vsnd_play_pcm(struct pcm_subchn_context *play);
+
+struct pcm_offer_reply {
+    struct vsnd_hdr status;
+    struct vsnd_pcm_info offer;
+};
+
+struct control_buffer {
+    union {
+        struct vsnd_query query;
+        struct vsnd_pcm_set_params params;
+    } request;
+    struct pcm_offer_reply reply;
+};
+
+struct hw_context {
+    struct vsnd_transport *transport;
+    struct pcm_subchn_context *playback;
+    struct vsnd_capture *capture;
+    struct control_buffer *control;
+    uint64_t control_physical;
+    pthread_mutex_t lock;
+    atomic_bool closing;
+    atomic_bool playback_ready;
+    bool control_pending;
+};
+
+struct pcm_subchn_context *vsnd_card_playback(HW_CONTEXT_T *hw)
+{
+    return hw->playback;
+}
+
+/* The caller serializes control and data queue access with the card lock. */
+int vsnd_card_request(HW_CONTEXT_T *hw, const void *request, uint32_t size,
+                      void *reply, uint32_t capacity, uint32_t *written)
+{
+    if (hw->control_pending || atomic_load(&hw->closing) || vsnd_needs_reset(hw->transport))
+        return EIO;
+    if (size > sizeof hw->control->request || capacity > sizeof hw->control->reply)
+        return EINVAL;
+
+    const struct timespec poll = { .tv_nsec = 1000000 };
+    struct timespec deadline;
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) == -1)
+        return errno;
+    ++deadline.tv_sec;
+    memcpy(&hw->control->request, request, size);
+    memset(&hw->control->reply, 0, capacity);
+    const struct vsnd_segment segments[] = {
+        { hw->control_physical + offsetof(struct control_buffer, request), size, false },
+        { hw->control_physical + offsetof(struct control_buffer, reply), capacity, true }
+    };
+    int error = vsnd_add(hw->transport, VSND_CONTROLQ, segments, 2, hw->control);
+    if (error)
+        return error;
+    hw->control_pending = true;
+    error = vsnd_notify(hw->transport, VSND_CONTROLQ);
+    if (error)
+        return error;
+
+    void *cookie;
+    while ((error = vsnd_used(hw->transport, VSND_CONTROLQ, &cookie, written)) == EAGAIN) {
+        struct timespec now;
+        if (clock_gettime(CLOCK_MONOTONIC, &now) == -1)
+            return errno;
+        if (now.tv_sec > deadline.tv_sec ||
+            (now.tv_sec == deadline.tv_sec && now.tv_nsec >= deadline.tv_nsec))
+            return ETIMEDOUT;
+        nanosleep(&poll, NULL);
+    }
+    if (error)
+        return error;
+    if (cookie != hw->control)
+        return EPROTO;
+    hw->control_pending = false;
+    if (*written < sizeof(struct vsnd_hdr) || *written > capacity)
+        return EPROTO;
+    memcpy(reply, &hw->control->reply, capacity);
+    return 0;
+}
+
+static int start_queues(HW_CONTEXT_T *hw)
+{
+    const uint16_t minimum[] = { 2, 1, 6, 3 };
+    for (enum vsnd_queue q = VSND_CONTROLQ; q <= VSND_RXQ; ++q) {
+        uint16_t actual;
+        int error = vsnd_make_queue(hw->transport, q, 16, &actual);
+        if (error)
+            return error;
+        if (actual < minimum[q])
+            return ENOSPC;
+    }
+    return vsnd_ready(hw->transport);
+}
+
+static int map_control(HW_CONTEXT_T *hw)
+{
+    const size_t bytes = sizeof *hw->control;
+    hw->control = mmap(NULL, bytes, PROT_READ | PROT_WRITE | PROT_NOCACHE,
+                       MAP_SHARED | MAP_ANON | MAP_PHYS, NOFD, 0);
+    if (hw->control == MAP_FAILED)
+        return errno;
+    off64_t physical;
+    size_t contiguous;
+    if (mem_offset64(hw->control, NOFD, bytes, &physical, &contiguous) == -1)
+        return errno;
+    if (contiguous < bytes)
+        return EIO;
+    hw->control_physical = physical;
+    return 0;
+}
+
+static int query_offer(HW_CONTEXT_T *hw, uint32_t id, struct vsnd_pcm_info *offer)
+{
+    struct vsnd_query query;
+    struct pcm_offer_reply reply;
+    uint32_t written;
+    int error = vsnd_build_query(&query, VSND_PCM_INFO, id, 1);
+    if (!error)
+        error = vsnd_card_request(hw, &query, sizeof query, &reply, sizeof reply, &written);
+    if (error)
+        return error;
+    /* A device can fill the record while reporting only the status length. */
+    if (written != sizeof reply.status && written != sizeof reply)
+        return EPROTO;
+    const void *records;
+    error = vsnd_parse_info(VSND_PCM_INFO, 1, &reply, sizeof reply, &records);
+    if (error)
+        return error;
+    memcpy(offer, records, sizeof *offer);
+    if (offer->direction > VSND_INPUT || !offer->channels_min ||
+        offer->channels_min > offer->channels_max)
+        return EPROTO;
+    return 0;
+}
+
+static int register_streams(HW_CONTEXT_T *hw, ado_card_t *card, uint32_t streams)
+{
+    struct vsnd_pcm_info input;
+    uint32_t input_id = UINT32_MAX;
+    for (uint32_t id = 0; id < streams; ++id) {
+        struct vsnd_pcm_info offer;
+        pthread_mutex_lock(&hw->lock);
+        int error = query_offer(hw, id, &offer);
+        pthread_mutex_unlock(&hw->lock);
+        if (error)
+            return error;
+        if (offer.direction == VSND_OUTPUT && !hw->playback) {
+            error = vsnd_play_register(hw, card, hw->transport, &hw->lock, id, &offer, &hw->playback);
+            if (error && error != ENOTSUP)
+                return error;
+        } else if (offer.direction == VSND_INPUT && input_id == UINT32_MAX) {
+            input = offer;
+            input_id = id;
+        }
+    }
+    if (!hw->playback)
+        return ENODEV;
+    if (input_id != UINT32_MAX && vsnd_capture_register) {
+        int error = vsnd_capture_register(card, hw->transport, input_id, &input, &hw->capture);
+        if (error)
+            return error;
+    }
+    if (vsnd_mixer_register)
+        return vsnd_mixer_register(card, vsnd_play_pcm(hw->playback));
+    return 0;
+}
+
+static void card_irq(void *context, unsigned causes)
+{
+    HW_CONTEXT_T *hw = context;
+    vsnd_irq_ack(hw->transport, causes);
+    if ((causes & 1u) && atomic_load(&hw->playback_ready))
+        vsnd_play_wake(hw->playback);
+}
 
 void dll_version(int *major, int *minor, const char **date)
 {
@@ -15,7 +204,17 @@ void dll_version(int *major, int *minor, const char **date)
 int32_t card_dll_destroy(HW_CONTEXT_T *hw)
 {
     if (hw) {
+        atomic_store(&hw->closing, true);
+        vsnd_irq_detach(hw->transport);
+        vsnd_play_quiesce(hw->playback);
+        (void)vsnd_reset(hw->transport);
+        if (hw->capture && vsnd_capture_destroy)
+            vsnd_capture_destroy(hw->capture);
         vsnd_close(hw->transport);
+        vsnd_play_destroy(hw->playback);
+        if (hw->control != MAP_FAILED)
+            munmap(hw->control, sizeof *hw->control);
+        pthread_mutex_destroy(&hw->lock);
         free(hw);
     }
     return 0;
@@ -27,11 +226,21 @@ int32_t card_dll_init(HW_CONTEXT_T **hwc, ado_card_t *card)
     struct hw_context *hw = calloc(1, sizeof *hw);
     if (!hw)
         return -1;
+    int error = pthread_mutex_init(&hw->lock, NULL);
+    if (error) {
+        free(hw);
+        errno = error;
+        return -1;
+    }
+    atomic_init(&hw->closing, false);
+    atomic_init(&hw->playback_ready, false);
+    hw->control = MAP_FAILED;
+
     struct vsnd_counts counts;
     const uint64_t modern = UINT64_C(1) << 32;
     uint64_t accepted = 0;
     const char *stage = "find";
-    int error = vsnd_find(0, &hw->transport);
+    error = vsnd_find(0, &hw->transport);
     if (!error) {
         stage = "features";
         error = vsnd_features(hw->transport, modern, &accepted);
@@ -42,15 +251,34 @@ int32_t card_dll_init(HW_CONTEXT_T **hwc, ado_card_t *card)
         stage = "config";
         error = vsnd_config(hw->transport, &counts);
     }
+    if (!error) {
+        stage = "control buffer";
+        error = map_control(hw);
+    }
+    if (!error) {
+        stage = "queues";
+        error = start_queues(hw);
+    }
+    if (!error) {
+        /* Attach before the first request can leave a device interrupt pending. */
+        stage = "interrupt";
+        error = vsnd_irq_attach(hw->transport, card_irq, hw);
+    }
+    if (!error) {
+        ado_card_set_shortname(card, "Virtio Sound");
+        ado_card_set_longname(card, "Virtio Sound PCI", 0);
+        *hwc = hw;
+        stage = "stream registration";
+        error = register_streams(hw, card, counts.streams);
+    }
     if (error) {
         ado_error_fmt("vsnd: %s error %d", stage, error);
+        *hwc = NULL;
         card_dll_destroy(hw);
+        errno = error;
         return -1;
     }
-
-    ado_card_set_shortname(card, "Virtio Sound");
-    ado_card_set_longname(card, "Virtio Sound PCI", 0);
-    *hwc = hw;
+    atomic_store(&hw->playback_ready, true);
     slogf(_SLOG_SETCODE(_SLOGC_AUDIO, 0), _SLOG_INFO,
           "vsnd: jacks=%" PRIu32 " streams=%" PRIu32 " chmaps=%" PRIu32,
           counts.jacks, counts.streams, counts.chmaps);
