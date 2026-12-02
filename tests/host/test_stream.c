@@ -124,11 +124,11 @@ static int rejected_operations(void)
     return 0;
 }
 
-static int reset_and_restart(void)
+static int reset_and_restart(enum vsnd_direction direction, unsigned error_periods)
 {
     struct vsnd_fake_device fake = {0};
     struct vsnd_stream s;
-    vsnd_stream_init(&s, 1, VSND_OUTPUT, &vsnd_fake_ops, &fake);
+    vsnd_stream_init(&s, 1, direction, &vsnd_fake_ops, &fake);
     CHECK(vsnd_stream_apply(&s, VSND_CONFIGURE, &params) == 0);
     CHECK(vsnd_stream_apply(&s, VSND_PREPARE, NULL) == 0);
     CHECK(vsnd_stream_apply(&s, VSND_START, NULL) == 0);
@@ -152,10 +152,12 @@ static int reset_and_restart(void)
     CHECK(vsnd_stream_complete(&s, stale, VSND_S_OK) != 0);
     CHECK(s.position == 0 && s.inflight == 2 && fake.done_calls == 1);
     CHECK(vsnd_stream_complete(&s, current, VSND_S_IO_ERR) == EIO);
-    CHECK(s.position == 0 && s.inflight == 1 && fake.done_calls == 1);
+    CHECK(s.position == error_periods * params.period_bytes && s.inflight == 1 &&
+          fake.done_calls == 1 + error_periods);
     CHECK(vsnd_stream_submit(&s) == 0 && fake.offset == 2 * params.period_bytes);
     CHECK(vsnd_stream_complete(&s, following, VSND_S_OK) == 0);
-    CHECK(s.position == params.period_bytes && fake.done_calls == 2);
+    CHECK(s.position == (1 + error_periods) * params.period_bytes &&
+          fake.done_calls == 2 + error_periods);
     return 0;
 }
 
@@ -184,7 +186,8 @@ int main(void)
 {
     CHECK(lifecycle() == 0);
     CHECK(rejected_operations() == 0);
-    CHECK(reset_and_restart() == 0);
+    CHECK(reset_and_restart(VSND_OUTPUT, 1) == 0);
+    CHECK(reset_and_restart(VSND_INPUT, 0) == 0);
     CHECK(prepared_release() == 0);
     puts("stream checks passed");
     return 0;

@@ -8,7 +8,7 @@ enum vsnd_action { VSND_CONFIGURE, VSND_PREPARE, VSND_START, VSND_STOP, VSND_REL
 
 /* 5-B drives these hooks. 5-B supplies a fake, 5-D and 5-E supply real hooks.
  * control completes synchronously. submit transfers a single period. done
- * reports one successful completion. Hooks must not reenter this stream. */
+ * reports a period that advanced the position. Hooks must not reenter this stream. */
 struct vsnd_stream_ops {
     int (*control)(void *device, uint32_t stream, enum vsnd_request code,
                    const struct vsnd_params *params);
@@ -35,7 +35,8 @@ struct vsnd_stream {
  * invalidates pending tickets. Position counts completed bytes modulo buffer
  * size. Up to VSND_MAX_INFLIGHT periods may be outstanding; submit returns
  * EAGAIN when full. The device completes them in order: only a completion
- * carrying oldest_ticket moves the position. A stale one never moves it. */
+ * carrying oldest_ticket can move the position. A stale one never moves it.
+ * A running output stream advances even when that completion returns EIO. */
 void vsnd_stream_init(struct vsnd_stream *s, uint32_t id, enum vsnd_direction dir,
                       const struct vsnd_stream_ops *ops, void *device);
 int vsnd_stream_apply(struct vsnd_stream *s, enum vsnd_action action,
