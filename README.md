@@ -1,4 +1,4 @@
-# Virtio sound driver for QNX
+# Virtio Sound Driver
 
 ## Judging criteria at a glance
 
@@ -12,7 +12,7 @@
 
 ## In short
 
-SDP 8.0 has no driver for QEMU's virtio sound device. This driver adds one. Apps can play and record sound through the QNX sound service. The project is at version 0.1.
+SDP 8.0 has no driver for QEMU's virtio sound device. Virtio Sound Driver adds one, for QNX 8.0. Apps can play and record sound through the QNX sound service. The project is at version 0.1.
 
 ## Try it
 

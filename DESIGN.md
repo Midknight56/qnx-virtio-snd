@@ -1,4 +1,4 @@
-# Virtio sound for QNX
+# Virtio Sound Driver: design
 
 The driver connects the QNX sound manager, `io-snd`, to sound device 25 on the virtual PCI bus. The foundation reads its configuration. The packages below add audio.
 
