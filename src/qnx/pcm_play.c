@@ -50,6 +50,14 @@ static int play_complete(struct vsnd_stream *stream, uint64_t ticket,
     return vsnd_stream_complete(stream, ticket, complete ? VSND_S_OK : VSND_S_IO_ERR);
 }
 
+static void play_service(void *context, bool (*retire)(void *), void (*refill)(void *))
+{
+    /* Refill after each return, including when the producer writes between polls. */
+    do {
+        refill(context);
+    } while (retire(context));
+}
+
 #ifdef __QNXNTO__
 #include "transport.h"
 #include <pthread.h>
@@ -349,6 +357,38 @@ static ado_pcm_hw_t callbacks = {
     .trigger = trigger, .position = position
 };
 
+static bool retire_tx(void *context)
+{
+    struct pcm_subchn_context *play = context;
+    unsigned index;
+    uint32_t written;
+    if (play->closing || play->stream.state != VSND_RUNNING ||
+        take_period(play, &index, &written) != 0)
+        return false;
+
+    int error = play_complete(&play->stream, play->periods[index].ticket,
+                              &play->messages[index].status, written);
+    if (error) {
+        ado_error_fmt("vsnd: playback completion error %d", error);
+    } else {
+        ado_pcm_subchn_t *subchn = play->subchn;
+        pthread_mutex_unlock(play->lock);
+        dma_interrupt(subchn);
+        pthread_mutex_lock(play->lock);
+    }
+    return true;
+}
+
+static void refill_tx(void *context)
+{
+    struct pcm_subchn_context *play = context;
+    if (!play->closing && play->stream.state == VSND_RUNNING) {
+        int error = fill_tx(play);
+        if (error)
+            ado_error_fmt("vsnd: playback queue error %d", error);
+    }
+}
+
 static void service_tx(struct pcm_subchn_context *play)
 {
     if (ado_pcm_trylock(play->pcm, ADO_PCM_CHANNEL_PLAYBACK) != EOK)
@@ -356,28 +396,7 @@ static void service_tx(struct pcm_subchn_context *play)
     /* The sound manager can call position or stop from dma_interrupt.
      * Keep the channel locked and drop our lock around that call. */
     pthread_mutex_lock(play->lock);
-    unsigned index;
-    uint32_t written;
-    int error;
-    while (!play->closing && play->stream.state == VSND_RUNNING &&
-           (error = take_period(play, &index, &written)) == 0) {
-        error = play_complete(&play->stream, play->periods[index].ticket,
-                              &play->messages[index].status, written);
-        if (!error) {
-            ado_pcm_subchn_t *subchn = play->subchn;
-            pthread_mutex_unlock(play->lock);
-            dma_interrupt(subchn);
-            pthread_mutex_lock(play->lock);
-        }
-        if (error)
-            ado_error_fmt("vsnd: playback completion error %d", error);
-    }
-    /* A producer can refill a slot without a new device completion. */
-    if (!play->closing && play->stream.state == VSND_RUNNING) {
-        error = fill_tx(play);
-        if (error)
-            ado_error_fmt("vsnd: playback queue error %d", error);
-    }
+    play_service(play, retire_tx, refill_tx);
     pthread_mutex_unlock(play->lock);
     ado_pcm_unlock(play->pcm, ADO_PCM_CHANNEL_PLAYBACK);
 }

@@ -59,72 +59,262 @@ if (( long )); then
     exit 0
 fi
 
-direct_playback() {
+configure_matrix() {
     stop_sound TERM || return 1
-    qvm sudo "$name" 'cp /tmp/io_snd_virtio.conf /tmp/vsnd-direct.conf &&
-        echo disable_sw_mixer=1 >> /tmp/vsnd-direct.conf' || return 1
-    start_sound vsnd-direct.conf
+    if [[ $1 == direct ]]; then
+        qvm sudo "$name" 'sed "s/^disable_sw_mixer=.*/disable_sw_mixer=1/" \
+            /tmp/io_snd_virtio.conf > /tmp/vsnd-matrix.conf' || return 1
+    else
+        # All eight input rates have a whole number of frames in 40 ms.
+        qvm sudo "$name" 'sed "s/^sw_mixer_ms=.*/sw_mixer_ms=40/" \
+            /tmp/io_snd_virtio.conf > /tmp/vsnd-matrix.conf &&
+            echo sw_mixer_rate=L48000 >> /tmp/vsnd-matrix.conf' || return 1
+    fi
+    start_sound vsnd-matrix.conf
 }
-
-audio_guest 48000 2
-direct_playback
-offer=$(qvm ssh "$name" 'aplay --dump-hw-params --fatal-errors -D hw:0,0 -t raw -f S32_LE -r48000 -c2 /dev/null' 2>&1)
-guest_down
 
 # 5 C4 lists these rates in the playback offer. Require all eight in the live offer as well.
 rates=(8000 11025 16000 22050 32000 44100 48000 64000)
-offered_rates=$(sed -n 's/^RATE: //p' <<< "$offer" | tr -cs '0-9' ' ')
-for rate in "${rates[@]}"; do
-    if [[ " $offered_rates " != *" $rate "* ]]; then
-        echo "FAIL: $rate Hz is missing from the playback offer" >&2
-        exit 1
-    fi
-done
-printf 'Playback offer includes these rates in Hz: %s\n' "${rates[*]}"
 
-matrix_case() (
-    local rate=$1 channels=$2 format=$3 period=$(( $1 / 50 ))
-    # Keep each recording in its own file so every case has its own frame count.
-    work=$(mktemp -d) || exit 1
-    trap guest_cleanup EXIT
-    tone matrix.wav "$rate" "$channels" "$format" 2 || exit 1
-    audio_guest "$rate" "$channels" || exit 1
-    direct_playback || exit 1
-    qvm put "$name" "$work/matrix.wav" /tmp || exit 1
-    timeout 25 qvm ssh "$name" \
-        "aplay --fatal-errors -D hw:0,0 --period-size=$period --buffer-size=$((4 * period)) /tmp/matrix.wav" ||
-        exit 1
-    guest_down
-    check_wav "$rate" "$channels" 2 "$period"
-)
+check_offer() {
+    local offer offered_rates rate
+    offer=$(qvm ssh "$name" 'aplay --dump-hw-params --fatal-errors -D hw:0,0 -t raw -f S32_LE -r48000 -c2 /dev/null' 2>&1) || return 1
+    offered_rates=$(sed -n 's/^RATE: //p' <<< "$offer" | tr -cs '0-9' ' ')
+    for rate in "${rates[@]}"; do
+        if [[ " $offered_rates " != *" $rate "* ]]; then
+            echo "FAIL: $rate Hz is missing from the playback offer" >&2
+            return 1
+        fi
+    done
+    printf 'Playback offer includes these rates in Hz: %s\n' "${rates[*]}"
+}
+
+monitor() {
+    python3 - "$work/monitor" "$1" <<'PY'
+import json
+import socket
+import sys
+
+
+def request(stream, command, arguments=None):
+    message = {"execute": command}
+    if arguments:
+        message["arguments"] = arguments
+    stream.write(json.dumps(message).encode() + b"\n")
+    while line := stream.readline():
+        reply = json.loads(line)
+        if "error" in reply:
+            raise SystemExit(reply["error"]["desc"])
+        if "return" in reply:
+            return reply["return"]
+    raise SystemExit("Monitor closed the connection")
+
+
+with socket.socket(socket.AF_UNIX) as sock:
+    sock.settimeout(5)
+    sock.connect(sys.argv[1])
+    with sock.makefile("rwb", buffering=0) as stream:
+        if "QMP" not in json.loads(stream.readline()):
+            raise SystemExit("Monitor greeting missing")
+        request(stream, "qmp_capabilities")
+        print(request(stream, "human-monitor-command", {"command-line": sys.argv[2]}), end="")
+PY
+}
+
+trim_capture() {
+    # Keep every frame between the first and last frame containing a signal.
+    python3 - "$work/take.wav" "$work/trimmed.wav" <<'PY'
+import sys
+import wave
+
+with wave.open(sys.argv[1], "rb") as take:
+    params = take.getparams()
+    width = params.nchannels * params.sampwidth
+    samples = take.readframes(params.nframes)
+if len(samples) != params.nframes * width:
+    raise SystemExit("Incomplete recording")
+zero = bytes(width)
+start, end = 0, len(samples)
+while start < end and samples[start:start + width] == zero:
+    start += width
+while end > start and samples[end - width:end] == zero:
+    end -= width
+with wave.open(sys.argv[2], "wb") as take:
+    take.setparams(params)
+    take.writeframes(samples[start:end])
+PY
+}
+
+matrix_state() {
+    # The playback node lists the hardware parent first when mixing.
+    # With mixing off it lists the single active playback subchannel.
+    awk -v mode="$1" '
+        /^pcmC0D0p[ (]/ { playback = 1; next }
+        /^[^[:space:]]/ { playback = 0 }
+        playback && /SW MIX PCM/ { mixed = 1 }
+        playback && /RUNNING/ { running = 1 }
+        playback && running && /Rate =/ {
+            if (mixed != (mode == "mixed")) exit 1
+            for (i = 1; i <= NF; ++i) {
+                if ($i == "Rate") rate = $(i + 2)
+                if ($i == "Format") format = $(i + 2)
+                if ($i == "Voices") channels = $(i + 2)
+            }
+            sub(/^.*->/, "", rate)
+            sub(/^.*->/, "", format)
+            sub(/^.*->/, "", channels)
+            if (rate !~ /^[0-9]+$/ || channels !~ /^[12]$/ || format !~ /^s(16|32)l$/) exit 1
+            printf "%s %s %s\n", rate, channels, toupper(substr(format, 1, length(format) - 1))
+            exit
+        }
+    ' "$2"
+}
+
+matrix_case() {
+    local mode=$1 rate=$2 channels=$3 format=$4 period=$(( $2 / 25 ))
+    local driver_rate=$rate driver_channels=$channels driver_format=$format device=hw:0,0
+    if [[ $mode == mixed ]]; then
+        driver_rate=48000 driver_channels=2 driver_format=S32 device=default
+    fi
+    tone matrix.wav "$rate" "$channels" "$format" 2 || return 1
+    qvm put "$name" "$work/matrix.wav" /tmp || return 1
+    # Close each take before opening the next one on this recording backend.
+    local capture_state
+    monitor "wavcapture $work/take.wav snd0 $driver_rate 16 $driver_channels" || return 1
+    capture_state=$(monitor 'info capture') || return 1
+    if [[ $capture_state != *"$work/take.wav"* ]]; then
+        echo 'FAIL: recording did not start' >&2
+        return 1
+    fi
+    local status=0
+    timeout 25 qvm ssh "$name" "
+        aplay -v --fatal-errors -D $device --period-size=$period --buffer-size=$((4 * period)) \
+            /tmp/matrix.wav >/tmp/matrix-player.log 2>&1 &
+        player=\$!
+        sleep 1
+        cat /dev/snd/stateC0
+        wait \$player || exit \$?
+        sed -n 's/^  period_size *: /Player period frames: /p' /tmp/matrix-player.log" \
+        > "$work/state.log" || status=$?
+    monitor 'stopcapture 0' || return 1
+    local actual
+    actual=$(matrix_state "$mode" "$work/state.log") || actual=
+    if [[ -z $actual ]]; then
+        echo 'FAIL: no active driver parameters in the playback state' >&2
+    else
+        printf 'Driver rate, channels and format: %s\n' "$actual"
+    fi
+    if ((status)); then
+        qvm ssh "$name" 'grep "^aplay:" /tmp/matrix-player.log' >&2 || :
+        return 1
+    fi
+    if [[ $actual != "$driver_rate $driver_channels $driver_format" ]]; then
+        printf 'FAIL: expected driver rate, channels and format: %s %s %s\n' \
+            "$driver_rate" "$driver_channels" "$driver_format" >&2
+        return 1
+    fi
+    local checks=()
+    if ((driver_channels == 1)); then
+        checks+=(--qemu-mono-sum)
+    fi
+    local player_period
+    player_period=$(sed -n 's/^Player period frames: //p' "$work/state.log")
+    if [[ ! $player_period =~ ^[1-9][0-9]*$ ]]; then
+        echo 'FAIL: no negotiated player period' >&2
+        return 1
+    fi
+    # The player rounds its final write up to a whole period. The upper bound
+    # includes that padding even if the recorder emits zeros at the edge.
+    local frames=$((2 * driver_rate))
+    local padding=$(( (player_period - (2 * rate) % player_period) % player_period ))
+    padding=$(( (padding * driver_rate + rate - 1) / rate ))
+    local trim=0
+    if [[ $mode == mixed && $rate != "$driver_rate" ]]; then
+        # The resampler rings briefly at the beginning and end of the tone.
+        # Exclude those edges from signal checks and keep them in the frame count.
+        trim=2
+    fi
+    local edge_frames=$((driver_rate * trim / 1000))
+    local min_frames=$((frames - 1 - edge_frames))
+    local max_frames=$((frames + padding + edge_frames))
+    checks+=(--lead-ms "$trim" --tail-ms "$trim")
+    printf 'Player period: %s frames. Recording window: %s to %s frames.\n' \
+        "$player_period" "$min_frames" "$max_frames"
+    trim_capture || return 1
+    python3 tests/target/wavcheck.py "$work/trimmed.wav" --rate "$driver_rate" --channels "$driver_channels" \
+        --format S16 --frequency 440 --rms-min 0.24 --rms-max 0.28 --frames "$max_frames" \
+        --max-short "$((max_frames - min_frames))" --silence-ms 1 "${checks[@]}"
+}
 
 failed=0
-for rate in "${rates[@]}"; do
+check_rate() {
+    local mode=$1 rate=$2 format channels
     for format in S16 S32; do
         for channels in 1 2; do
-            printf 'Checking %s at %s Hz with %s channels\n' "$format" "$rate" "$channels"
-            if ! matrix_case "$rate" "$channels" "$format"; then
+            printf 'Checking %s %s at %s Hz with %s channels\n' "$mode" "$format" "$rate" "$channels"
+            if ! matrix_case "$mode" "$rate" "$channels" "$format"; then
                 failed=$((failed + 1))
             fi
         done
     done
+}
+
+matrix_guest() {
+    rm -f -- "$work/monitor"
+    audio_guest "$2" 2 -qmp "unix:$work/monitor,server=on,wait=off"
+    configure_matrix "$1"
+}
+
+matrix_guest mixed 48000
+for rate in "${rates[@]}"; do
+    check_rate mixed "$rate"
+done
+guest_down
+
+for rate in "${rates[@]}"; do
+    matrix_guest direct "$rate"
+    if [[ $rate == "${rates[0]}" ]]; then
+        check_offer
+    fi
+    check_rate direct "$rate"
+    guest_down
 done
 
 tone cycle.wav 48000 2 S32 0.16
 audio_guest 48000 2
 qvm put "$name" "$work/cycle.wav" /tmp
+guest_count() {
+    qvm list | awk '$2 == "active" { ++total } END { print total + 0 }'
+}
+printf 'Cycle run active guests at start: %s\n' "$(guest_count)"
+cycle_status=0
 QVM_TIMEOUT=900 qvm ssh "$name" '
     i=0
+    failed=0
+    underruns=0
     while [ "$i" -lt 1000 ]; do
-        aplay -q --fatal-errors -D hw:0,0 --period-size=960 --buffer-size=3840 /tmp/cycle.wav ||
-            { echo "FAIL: playback cycle $((i + 1))"; exit 1; }
         i=$((i + 1))
+        if ! aplay -q --fatal-errors -D hw:0,0 --period-size=960 --buffer-size=3840 \
+            /tmp/cycle.wav >/tmp/vsnd-cycle.log 2>&1; then
+            failed=$((failed + 1))
+            if grep -qi underrun /tmp/vsnd-cycle.log; then
+                underruns=$((underruns + 1))
+            fi
+            echo "FAIL: playback cycle $i"
+            cat /tmp/vsnd-cycle.log
+        fi
     done
-'
+    echo "cycles=$i underruns=$underruns failed_cycles=$failed"
+    test "$failed" -eq 0
+' || cycle_status=$?
+printf 'Cycle run active guests at end: %s\n' "$(guest_count)"
 guest_down
-echo 'PASS: 1000 open, play, stop and close cycles'
+if ((cycle_status == 0)); then
+    echo 'PASS: 1000 open, play, stop and close cycles'
+fi
 if (( failed )); then
-    echo "FAIL: $failed of 32 format cases"
+    echo "FAIL: $failed of 64 format cases"
     exit 1
 fi
-echo 'PASS: all 32 format cases'
+echo 'PASS: all 64 format cases'
+exit "$cycle_status"
