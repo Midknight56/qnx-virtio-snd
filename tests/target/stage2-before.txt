@@ -1,0 +1,12 @@
+Playback driver and guest recording check pending
+Guest format and repeated use checks pending
+Guest recovery checks pending
+FAIL: wrong gate calls
+up stage2-fixture
+down stage2-fixture
+t2.sh
+t3.sh
+t4.sh
+t5.sh
+t6.sh
+t7.sh

@@ -1,0 +1,19 @@
+test_gate_runs_existing_scripts (__main__.GateTest.test_gate_runs_existing_scripts) ... ok
+test_10_frames_long (__main__.WavcheckTest.test_10_frames_long) ... ok
+test_1200_frames_short (__main__.WavcheckTest.test_1200_frames_short) ... ok
+test_960_frames_short (__main__.WavcheckTest.test_960_frames_short) ... ok
+test_961_frames_short (__main__.WavcheckTest.test_961_frames_short) ... ok
+test_five_millisecond_gap (__main__.WavcheckTest.test_five_millisecond_gap) ... ok
+test_frequency_tolerance_edges (__main__.WavcheckTest.test_frequency_tolerance_edges) ... ok
+test_generated_s32_tone (__main__.WavcheckTest.test_generated_s32_tone) ... ok
+test_good_tone (__main__.WavcheckTest.test_good_tone) ... ok
+test_low_level (__main__.WavcheckTest.test_low_level) ... ok
+test_right_channel_gap (__main__.WavcheckTest.test_right_channel_gap) ... ok
+test_trim_lead_and_tail (__main__.WavcheckTest.test_trim_lead_and_tail) ... ok
+test_wrong_frequency (__main__.WavcheckTest.test_wrong_frequency) ... ok
+test_wrong_rate (__main__.WavcheckTest.test_wrong_rate) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 1.532s
+
+OK
