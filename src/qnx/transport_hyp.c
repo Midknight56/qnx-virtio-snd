@@ -327,11 +327,14 @@ bool vsnd_needs_reset(struct vsnd_transport *t)
     return t->device && (io_permission() || viod_needs_reset(t->device));
 }
 
-static void deliver_interrupt(struct vsnd_transport *t)
+static void deliver_interrupt(struct vsnd_transport *t, int irq_id)
 {
-    /* Reading the shared PCI status clears it. Keep both bits. */
-    unsigned causes = viod_isr_status(t->device, t->device->intrs)
-        & (VIRTIO_PCI_ISR_STATUS_QUEUE | VIRTIO_PCI_ISR_STATUS_CONFIG);
+    const struct viod_intr_info *intr = t->device->intrs;
+    unsigned causes = viod_isr_status(t->device, intr);
+    InterruptUnmask(0, irq_id);
+    /* Reading clears the PCI status. Catch any edge raised while masked. */
+    causes |= viod_isr_status(t->device, intr);
+    causes &= VIRTIO_PCI_ISR_STATUS_QUEUE | VIRTIO_PCI_ISR_STATUS_CONFIG;
     if (causes)
         t->irq_fn(t->irq_ctx, causes);
 }
@@ -364,10 +367,8 @@ static void *irq_main(void *arg)
         }
         if (pulse.code == IRQ_STOP || atomic_load(&t->irq_stopping))
             break;
-        if (pulse.code == IRQ_PULSE) {
-            deliver_interrupt(t);
-            InterruptUnmask(0, t->irq_id);
-        }
+        if (pulse.code == IRQ_PULSE)
+            deliver_interrupt(t, t->irq_id);
     }
     return NULL;
 }

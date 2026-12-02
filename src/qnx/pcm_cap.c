@@ -179,13 +179,18 @@ static void cap_wait(struct vsnd_capture *cap)
 {
     if (cap->wake_pending)
         return;
+    const struct vsnd_params *params = &cap->rx.stream.params;
+    const uint32_t bytes_per_second = capture_rates[params->rate] *
+        params->channels * (params->format == VSND_FMT_S16 ? 2u : 4u);
+    const uint64_t second = UINT64_C(1000000000);
+    /* Allow a full period to arrive before starting the safety margin. */
+    const uint64_t wait_ns = (params->period_bytes * second + bytes_per_second - 1) /
+        bytes_per_second + 20000000;
     struct timespec deadline;
     clock_gettime(CLOCK_MONOTONIC, &deadline);
-    deadline.tv_nsec += 20000000;
-    if (deadline.tv_nsec >= 1000000000) {
-        ++deadline.tv_sec;
-        deadline.tv_nsec -= 1000000000;
-    }
+    const uint64_t total_ns = (uint64_t)deadline.tv_nsec + wait_ns;
+    deadline.tv_sec += (time_t)(total_ns / second);
+    deadline.tv_nsec = (long)(total_ns % second);
     while (cap->active && !cap->closing && !cap->wake_pending) {
         int error = pthread_cond_timedwait(&cap->wake, &cap->lock, &deadline);
         if (error == ETIMEDOUT && !cap->wake_pending && cap->active && !cap->closing)

@@ -291,7 +291,17 @@ void vq_release_chain(vq_t *vq, unsigned head)
     vq->free_count += vq->readable + vq->writable;
 }
 
-static unsigned interrupt_status;
+enum { TEST_IRQ_ID = 7 };
+static unsigned interrupt_status, interrupt_while_masked, interrupt_unmasks;
+
+int InterruptUnmask(int reserved, int id)
+{
+    assert(reserved == 0 && id == TEST_IRQ_ID);
+    ++interrupt_unmasks;
+    interrupt_status |= interrupt_while_masked;
+    interrupt_while_masked = 0;
+    return 0;
+}
 
 void vsnd_irq_detach(struct vsnd_transport *t) { assert(t); }
 
@@ -323,14 +333,22 @@ static int host_interrupt_check(struct vsnd_transport *t)
     const unsigned flags[] = { 0x01, 0x02, 0x03 };
     for (unsigned i = 0; i < sizeof flags / sizeof flags[0]; ++i) {
         interrupt_status = flags[i] | 0x80;
-        deliver_interrupt(t);
+        deliver_interrupt(t, TEST_IRQ_ID);
         CHECK(check.calls == i + 1 && check.causes == flags[i]);
     }
-    deliver_interrupt(t);
+    deliver_interrupt(t, TEST_IRQ_ID);
     CHECK(check.calls == 3);
+
+    /* An edge can arrive after the status read while the vector is masked. */
+    interrupt_status = VIRTIO_PCI_ISR_STATUS_CONFIG;
+    interrupt_while_masked = VIRTIO_PCI_ISR_STATUS_QUEUE;
+    deliver_interrupt(t, TEST_IRQ_ID);
+    CHECK(check.calls == 4 && check.causes == 3);
+    CHECK(interrupt_unmasks == 5 && interrupt_status == 0);
+
     t->irq_fn = NULL;
     t->irq_ctx = NULL;
-    puts("interrupt causes: queue, config, and both");
+    puts("interrupt causes: queue, config, both, and an edge during rearm");
     return 0;
 }
 

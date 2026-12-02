@@ -13,7 +13,7 @@
     fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #expr); exit(1); \
 } } while (0)
 
-enum { PERIOD = 192, RING = 2 * PERIOD, STREAM_ID = 1 };
+enum { PERIOD = 7680, RING = 2 * PERIOD, STREAM_ID = 1 };
 enum { HEADER_PA = 0x1000, SAMPLES_PA = 0x2000, STATUS_PA = 0x3000 };
 
 /* Stand in for the sound manager. The card and capture code below are real. */
@@ -64,13 +64,21 @@ enum {
 };
 
 static sem_t pump_waiting, period_done;
+static struct timespec pump_deadline;
+
+static int capture_clock_gettime(clockid_t clock, struct timespec *now)
+{
+    REQUIRE(clock == CLOCK_MONOTONIC);
+    *now = (struct timespec){ .tv_sec = 1, .tv_nsec = 970000000 };
+    return 0;
+}
 
 static int capture_timedwait(pthread_cond_t *cond, pthread_mutex_t *lock,
                              const struct timespec *deadline)
 {
+    pump_deadline = *deadline;
     REQUIRE(sem_post(&pump_waiting) == 0);
     /* Require the interrupt to wake the pump even on a slow test runner. */
-    (void)deadline;
     return pthread_cond_wait(cond, lock);
 }
 
@@ -129,6 +137,7 @@ static void log_message(const char *format, ...)
 
 #define VSND_CARD_HOST_TEST
 #include "../../src/qnx/card.c"
+#define clock_gettime capture_clock_gettime
 #define pthread_cond_timedwait capture_timedwait
 #pragma GCC diagnostic push
 /* The stand alone capture object can have unresolved weak card calls. */
@@ -136,6 +145,7 @@ static void log_message(const char *format, ...)
 #include "../../src/qnx/pcm_cap.c"
 #pragma GCC diagnostic pop
 #undef pthread_cond_timedwait
+#undef clock_gettime
 #undef VSND_CARD_HOST_TEST
 
 struct vsnd_transport {
@@ -348,6 +358,11 @@ static int check_card_capture(void)
     CHECK(callbacks.prepare(hw, channel) == 0);
     CHECK(callbacks.trigger(hw, channel, ADO_PCM_TRIGGER_GO) == 0);
     CHECK(wait_for(&pump_waiting) == 0);
+    /* A 40 ms period gets a further 20 ms before the safety wait expires. */
+    pthread_mutex_lock(&cap->lock);
+    const struct timespec deadline = pump_deadline;
+    pthread_mutex_unlock(&cap->lock);
+    CHECK(deadline.tv_sec == 2 && deadline.tv_nsec == 30000000);
 
     pthread_mutex_lock(&hw->lock);
     cap->rx.status->status = vsnd_put32(VSND_S_OK);
