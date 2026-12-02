@@ -24,6 +24,10 @@ trap 'exit 143' TERM
 
 pulse=(pulseaudio)
 pulse_env=()
+# A kept extraction of the Ubuntu packages (see evidence/gate-stage3.md) is used when none is named.
+if [[ -z ${VSND_PULSE_ROOT:-} ]] && ! command -v pulseaudio >/dev/null && [[ -x $HOME/vsnd-pulse/usr/bin/pulseaudio ]]; then
+    VSND_PULSE_ROOT=$HOME/vsnd-pulse
+fi
 if [[ -n ${VSND_PULSE_ROOT:-} ]]; then
     modules=("$VSND_PULSE_ROOT"/usr/lib/pulse-*/modules)
     libraries=("$VSND_PULSE_ROOT"/usr/lib/*-linux-gnu/pulseaudio)
