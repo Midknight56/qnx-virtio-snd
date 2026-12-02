@@ -79,6 +79,9 @@ if [[ ${1:-} == S0 && $# == 1 ]]; then
     exit $?
 fi
 if [[ $# != 0 ]]; then echo "usage: $0 [S0 | before qvm-name]" >&2; exit 2; fi
+mkdir -p build || exit 1
+log_dir=build/gate-$(date +%Y%m%d-%H%M%S-%N)
+mkdir "$log_dir" || exit 1
 red=0
 guest_count() {
     local listing
@@ -108,14 +111,16 @@ gate_case() {
     local test=$1 checks=$2
     shift 2
     local result status output detail guests kill
+    local log=$log_dir/$test.log
     guests=$(guest_count)
-    if output=$("$@" 2>&1); then
+    if "$@" >"$log" 2>&1; then
         result=GREEN
     else
         status=$?
         result="RED (exit $status)"
         ((red+=1))
     fi
+    output=$(<"$log")
     case "$test" in
         S0)
             detail=$(grep -Ex 'vsnd: jacks=[0-9]+ streams=[0-9]+ chmaps=[0-9]+' <<< "$output")
@@ -149,6 +154,7 @@ gate_case T6 'Recovery' bash tests/target/t6.sh "$name"
 if [[ -f tests/target/t7.sh ]]; then
     gate_case T7 'Speech check' speech
 else
+    printf '%s\n' 'tests/target/t7.sh is missing' >"$log_dir/T7.log"
     gate_row T7 'Speech check' 'RED (not built)' "$(guest_count)"
     ((red+=1))
 fi

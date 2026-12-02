@@ -105,11 +105,98 @@ static int test_refill_ready(void)
     return 0;
 }
 
+enum { DRAIN_FRAMES = 32, DRAIN_SLOTS = 3 };
+
+struct drain_device {
+    struct vsnd_fake_device fake;
+    int16_t ring[DRAIN_SLOTS][DRAIN_FRAMES];
+    int16_t received[(DRAIN_SLOTS + 2) * DRAIN_FRAMES];
+    unsigned frames;
+};
+
+static int record_period(void *context, uint32_t id, uint32_t offset,
+                         uint32_t bytes, uint64_t ticket)
+{
+    struct drain_device *device = context;
+    const unsigned period_bytes = sizeof device->ring[0];
+    if (offset >= sizeof device->ring || offset % period_bytes ||
+        bytes != period_bytes)
+        return EINVAL;
+    const int16_t *period = device->ring[offset / period_bytes];
+    if (device->frames + DRAIN_FRAMES > sizeof device->received / sizeof *period)
+        return EOVERFLOW;
+    for (unsigned i = 0; i < DRAIN_FRAMES; ++i)
+        device->received[device->frames++] = period[i];
+    return vsnd_fake_ops.submit(&device->fake, id, offset, bytes, ticket);
+}
+
+static int test_drain(unsigned total)
+{
+    struct drain_device device = {0};
+    struct vsnd_stream stream;
+    struct vsnd_stream_ops ops = vsnd_fake_ops;
+    ops.submit = record_period;
+    const struct vsnd_params params = {
+        .buffer_bytes = sizeof device.ring, .period_bytes = sizeof device.ring[0],
+        .channels = 1, .format = VSND_FMT_S16, .rate = VSND_RATE_8000
+    };
+    const struct vsnd_pcm_status good = { .status = vsnd_put32(VSND_S_OK) };
+    const unsigned padded_total = (total + DRAIN_FRAMES - 1) / DRAIN_FRAMES * DRAIN_FRAMES;
+    unsigned written = 0;
+    unsigned completed = 0;
+
+    vsnd_stream_init(&stream, 0, VSND_OUTPUT, &ops, &device);
+    CHECK(vsnd_stream_apply(&stream, VSND_CONFIGURE, &params) == 0);
+    CHECK(vsnd_stream_apply(&stream, VSND_PREPARE, NULL) == 0);
+    while (completed * DRAIN_FRAMES < padded_total) {
+        const unsigned limit = (completed + DRAIN_SLOTS) * DRAIN_FRAMES;
+        while (written < total && written < limit) {
+            const unsigned slot = written / DRAIN_FRAMES % DRAIN_SLOTS;
+            device.ring[slot][written % DRAIN_FRAMES] = (int16_t)(written + 1);
+            ++written;
+        }
+        CHECK(play_fill(&stream, written / DRAIN_FRAMES - completed) == 0);
+        CHECK(device.frames <= written / DRAIN_FRAMES * DRAIN_FRAMES);
+        if (written == total && written < padded_total) {
+            /* The producer pads the last period before making it ready. */
+            while (written < padded_total) {
+                const unsigned slot = written / DRAIN_FRAMES % DRAIN_SLOTS;
+                device.ring[slot][written % DRAIN_FRAMES] = 0;
+                ++written;
+            }
+            CHECK(play_fill(&stream, written / DRAIN_FRAMES - completed) == 0);
+        }
+        if (stream.state == VSND_PREPARED)
+            CHECK(vsnd_stream_apply(&stream, VSND_START, NULL) == 0);
+        if (!stream.inflight)
+            break;
+        ++completed;
+        CHECK(play_complete(&stream, completed, &good, sizeof good) == 0);
+    }
+    CHECK(play_fill(&stream, 0) == 0);
+    CHECK(stream.inflight == 0);
+    CHECK(vsnd_stream_apply(&stream, VSND_STOP, NULL) == 0);
+    CHECK(vsnd_stream_apply(&stream, VSND_RELEASE, NULL) == 0);
+    if (device.frames < total) {
+        fprintf(stderr, "FAIL: drain delivered %u of %u input frames\n", device.frames, total);
+        return 1;
+    }
+    CHECK(device.frames == padded_total);
+    for (unsigned i = 0; i < total; ++i)
+        CHECK(device.received[i] == (int16_t)(i + 1));
+    for (unsigned i = total; i < device.frames; ++i)
+        CHECK(device.received[i] == 0);
+    printf("PASS: drain delivered all %u input frames in order\n", total);
+    return 0;
+}
+
 int main(void)
 {
     CHECK(test_params() == 0);
     CHECK(test_pump() == 0);
     CHECK(test_refill_ready() == 0);
     puts("PASS: ready period refill, ring space, wrap, flush and reopen");
-    return 0;
+    const int short_result = test_drain(17);
+    const int partial_result = test_drain(DRAIN_SLOTS * DRAIN_FRAMES + 17);
+    return short_result || partial_result;
 }
