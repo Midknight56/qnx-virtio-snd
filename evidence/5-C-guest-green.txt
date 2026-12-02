@@ -1,0 +1,7 @@
+queues: control=16 event=16 playback=16 capture=16
+config: jacks=0 streams=2 chmaps=0
+control: buffer returned with its cookie and queue callback, 4 bytes used
+control: buffer returned with its cookie and queue callback, 4 bytes used
+control: buffer returned with its cookie and queue callback, 4 bytes used
+reset: callback detached, pending buffer released, four queues rebuilt
+transport close: done
