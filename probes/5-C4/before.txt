@@ -1,0 +1,1 @@
+FAIL: fetch-source.sh is missing
