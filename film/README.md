@@ -1,6 +1,17 @@
-# Virtio sound film
+# Virtio Sound film
 
-> Driver loads, one tone plays, then the test results appear. The film runs for 60 seconds.
+The opening shows a fresh QNX guest. The shell shows `uname -a`, starts the sound service, reads `vsnd-info` and plays the first tone. The same terminal session continues through recording, the mixer, recovery and speech. The only card is the final table.
+
+| Clip | What was captured |
+| --- | --- |
+| `01-tone.mp4` | The first ten seconds of the guest terminal. The 440 Hz tone comes from the live device. |
+| `02-record.mp4` | T3 uses `arecord` to save six seconds. A separate private input sends the test tone. The file check confirms 288000 frames at 440 Hz. |
+| `03-mix.mp4` | T4 shows two active players. The clip carries both tones at full volume, then both at lower volume, then silence after mute. |
+| `04-recovery.mp4` | T6 shows the player kill, the sound service restart and the card unmount that resets the device. The monitor confirms the reset and the clip carries a new tone after each action. |
+| `05-speech.mp4` | T7 plays and transcribes the recorded speech on the guest. The word check in WSL compares the transcript with the known words. The guest displays the score and plays the captured speech back. |
+| `06-gate.mp4` | The eight result rows come from a separate fresh run of the full gate. |
+
+The terminal capture preserves the output bytes and their times. The render replays them as the guest printed them. It cuts idle time during the speech check. A private sound sink records the guest device into a WAV file throughout the take. The first prompt aligns the sound with the screen. Both use the same cuts. A single gain reduction keeps the final peak at or below −3 dBFS. The only voice is the speech used by the check.
 
 Run from the project folder in PowerShell.
 
@@ -10,29 +21,15 @@ wsl.exe -d Ubuntu-24.04 -- bash -lc 'bash film/make.sh check'
 wsl.exe -d Ubuntu-24.04 -- bash -lc 'bash film/make.sh test'
 ```
 
-The capture builds in a temporary folder. It runs the whole test gate on fresh guests, then records the opening tone and the two player take. The guest runner sends all sound to files or private test sinks. It opens no window. The render uses text from the live terminal. The opening waveform follows the audio from the same recording. The film audio contains only the opening tone. The speech test appears as scores on screen.
+WSL uses its installed `ffmpeg`, `ffprobe`, `tesseract`, `asciinema`, Pillow and DejaVu fonts. The private audio server uses the same local setup as T3. The recorder opens no window and sends sound only to private files and sinks.
 
-The media and image text tools come from Ubuntu packages extracted into a temporary folder. The capture here fetched 65.8 MB from the Ubuntu 24.04 archive. Set `VSND_FILM_TOOLS` to the `usr` directory of an existing extraction to reuse it.
-
-To keep the source captures for a render retry, run these commands. Use a new temporary directory for each recording run.
+To keep the original capture for a render retry, use a new directory.
 
 ```powershell
-wsl.exe -d Ubuntu-24.04 -- bash -lc 'bash film/make.sh record /tmp/vsnd-film-record'
-wsl.exe -d Ubuntu-24.04 -- bash -lc 'bash film/make.sh render /tmp/vsnd-film-record'
+wsl.exe -d Ubuntu-24.04 -- bash -lc 'bash film/make.sh record /tmp/vsnd-live-take'
+wsl.exe -d Ubuntu-24.04 -- bash -lc 'bash film/make.sh render /tmp/vsnd-live-take'
 ```
 
-All final media goes to `D:\Projects\qnx-entries\_data\qnx-virtio-snd\film\`.
+The joined film is `virtio-sound.mp4` in `D:\Projects\qnx-entries\_data\qnx-virtio-snd\film\`. The `source` folder there holds the original terminal capture, device WAV, cut marks, gate results and the two file checks.
 
-| File | Joined time | View |
-| --- | --- | --- |
-| `01-tone.mp4` | 0:00 to 0:10 | Fresh boot, driver and tone |
-| `02-record.mp4` | 0:10 to 0:18 | T3 capture from the device |
-| `03-mix.mp4` | 0:18 to 0:30 | T4 two players, volume and mute |
-| `04-recovery.mp4` | 0:30 to 0:42 | T6 player stop, service restart and device reset |
-| `05-speech.mp4` | 0:42 to 0:50 | T7 word error scores |
-| `06-gate.mp4` | 0:50 to 1:00 | All eight test rows green |
-| `virtio-sound.mp4` | 0:00 to 1:00 | All six clips in order |
-
-Import `captions.srt` alongside the joined film. The evidence folder also holds the captions, the word report and three stills from the film. The stills show the first tone at 0:06, both players at 0:22 and the green test table at 0:54.
-
-The check reads a frame every two seconds and saves the words it finds in `evidence/film/word-check.txt`. It checks the joined clip order, the recorded tone, caption times and stills. The image tests cover a blocked word and a clean frame.
+The live clips show one line captions. `evidence/film/captions.srt` also holds the text and exact clip times. The evidence stills show the first tone, both players and playback after the reset. The third still keeps the original `06-gate.png` name. The word check saves the text from a frame every two seconds. The film check also verifies the numbered clips, sound cues, exact caption times and still pixels.
