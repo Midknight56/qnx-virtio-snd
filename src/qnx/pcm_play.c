@@ -2,7 +2,8 @@
 #include <errno.h>
 #include <stdbool.h>
 
-enum { PLAY_DEPTH = 2 };
+/* Keep one ring slot available while the device owns two periods. */
+enum { PLAY_DEPTH = 2, PLAY_MIN_PERIODS = PLAY_DEPTH + 1 };
 
 static int play_params(const struct vsnd_pcm_info *offer, unsigned format,
                        unsigned rate, unsigned channels, uint32_t period,
@@ -17,7 +18,7 @@ static int play_params(const struct vsnd_pcm_info *offer, unsigned format,
         return EINVAL;
 
     const unsigned frame = (format == VSND_FMT_S16 ? 2 : 4) * channels;
-    if (!period || period % frame || periods < PLAY_DEPTH ||
+    if (!period || period % frame || periods < PLAY_MIN_PERIODS ||
         periods > UINT32_MAX / period)
         return EINVAL;
 
@@ -28,10 +29,11 @@ static int play_params(const struct vsnd_pcm_info *offer, unsigned format,
     return 0;
 }
 
-static int play_fill(struct vsnd_stream *stream)
+static int play_fill(struct vsnd_stream *stream, int ready)
 {
+    /* Ready periods include buffers already owned by the device. */
     while ((stream->state == VSND_PREPARED || stream->state == VSND_RUNNING) &&
-           stream->inflight < PLAY_DEPTH) {
+           stream->inflight < PLAY_DEPTH && (int)stream->inflight < ready) {
         int error = vsnd_stream_submit(stream);
         if (error)
             return error;
@@ -150,7 +152,7 @@ static const struct vsnd_stream_ops stream_ops = {
 static int fill_tx(struct pcm_subchn_context *play)
 {
     const uint32_t before = play->stream.inflight;
-    int error = play_fill(&play->stream);
+    int error = play_fill(&play->stream, ado_pcm_get_frags_used_n(play->subchn));
     if (play->stream.inflight != before) {
         int notified = vsnd_notify(play->transport, VSND_TXQ);
         if (!error)
@@ -369,14 +371,12 @@ static void service_tx(struct pcm_subchn_context *play)
         }
         if (error)
             ado_error_fmt("vsnd: playback completion error %d", error);
-
-        if (!play->closing && play->stream.state == VSND_RUNNING) {
-            error = fill_tx(play);
-            if (error) {
-                ado_error_fmt("vsnd: playback queue error %d", error);
-                break;
-            }
-        }
+    }
+    /* A producer can refill a slot without a new device completion. */
+    if (!play->closing && play->stream.state == VSND_RUNNING) {
+        error = fill_tx(play);
+        if (error)
+            ado_error_fmt("vsnd: playback queue error %d", error);
     }
     pthread_mutex_unlock(play->lock);
     ado_pcm_unlock(play->pcm, ADO_PCM_CHANNEL_PLAYBACK);
@@ -450,7 +450,7 @@ int vsnd_play_register(HW_CONTEXT_T *hw, ado_card_t *card, struct vsnd_transport
         .chn_flags = SNDRV_PCM_INFO_BLOCK_TRANSFER | SNDRV_PCM_INFO_INTERLEAVED |
                      SNDRV_PCM_INFO_MMAP | SNDRV_PCM_INFO_MMAP_VALID,
         .min_voices = offer->channels_min, .max_voices = offer->channels_max > 2 ? 2 : offer->channels_max,
-        .min_fragsize = 64, .max_fragsize = 65536, .min_frags = PLAY_DEPTH,
+        .min_fragsize = 64, .max_fragsize = 65536, .min_frags = PLAY_MIN_PERIODS,
         .max_dma_size = 262144
     };
     const uint64_t formats = vsnd_get64(offer->formats);
