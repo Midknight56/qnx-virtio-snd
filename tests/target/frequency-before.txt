@@ -1,0 +1,22 @@
+test_frequency_tolerance_edges (__main__.WavcheckTest.test_frequency_tolerance_edges) ...
+  test_frequency_tolerance_edges (__main__.WavcheckTest.test_frequency_tolerance_edges) (hz=441) ... FAIL
+
+======================================================================
+FAIL: test_frequency_tolerance_edges (__main__.WavcheckTest.test_frequency_tolerance_edges) (hz=441)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/test_wavcheck.py", line 67, in test_frequency_tolerance_edges
+    self.check()
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/test_wavcheck.py", line 44, in check
+    self.assertEqual(run.returncode, int(failed is not None), run.stderr + run.stdout)
+AssertionError: 1 != 0 : PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+FAIL frequency: 441.000007, 441.000007 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258950, 0.258950 (expected 0.24 to 0.28)
+PASS silence: 0.020833, 0.020833 ms (limit under 1 ms)
+PASS frames: 48000 of 48000 (+0 short, allowed 0 to 480)
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.166s
+
+FAILED (failures=1)
