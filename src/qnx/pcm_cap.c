@@ -55,9 +55,12 @@ static int capture_reap(struct capture_queue *rx)
     return vsnd_stream_complete(&rx->stream, ticket, status);
 }
 
-#ifdef __QNXNTO__
+#if defined(__QNXNTO__) || defined(VSND_CARD_HOST_TEST)
+#include <inttypes.h>
 #include <pthread.h>
+#ifndef VSND_CARD_HOST_TEST
 #include <snd/audio_driver.h>
+#endif
 #include <stdlib.h>
 #include <sys/mman.h>
 #include <time.h>
@@ -90,7 +93,8 @@ struct vsnd_capture {
     pthread_t pump;
     pthread_mutex_t lock;
     pthread_cond_t wake;
-    bool active, closing;
+    uint64_t wait_timeouts;
+    bool active, closing, wake_pending;
 };
 
 static pthread_mutex_t capture_list_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -144,6 +148,9 @@ static int cap_post(struct vsnd_capture *cap)
 static int cap_stop(struct vsnd_capture *cap)
 {
     struct vsnd_stream *stream = &cap->rx.stream;
+    if (stream->state == VSND_RUNNING)
+        slogf(_SLOG_SETCODE(_SLOGC_AUDIO, 0), _SLOG_INFO,
+              "vsnd: capture safety waits=%" PRIu64, cap->wait_timeouts);
     cap->active = false;
     if (stream->state == VSND_RUNNING) {
         const int error = vsnd_stream_apply(stream, VSND_STOP, NULL);
@@ -157,6 +164,37 @@ static int cap_stop(struct vsnd_capture *cap)
     return 0;
 }
 
+void vsnd_capture_wake(struct vsnd_capture *cap)
+{
+    pthread_mutex_lock(&cap->lock);
+    if (cap->active && !cap->closing) {
+        cap->wake_pending = true;
+        pthread_cond_signal(&cap->wake);
+    }
+    pthread_mutex_unlock(&cap->lock);
+}
+
+/* Call with the capture lock held. The latch keeps a wake during a reap. */
+static void cap_wait(struct vsnd_capture *cap)
+{
+    if (cap->wake_pending)
+        return;
+    struct timespec deadline;
+    clock_gettime(CLOCK_MONOTONIC, &deadline);
+    deadline.tv_nsec += 20000000;
+    if (deadline.tv_nsec >= 1000000000) {
+        ++deadline.tv_sec;
+        deadline.tv_nsec -= 1000000000;
+    }
+    while (cap->active && !cap->closing && !cap->wake_pending) {
+        int error = pthread_cond_timedwait(&cap->wake, &cap->lock, &deadline);
+        if (error == ETIMEDOUT && !cap->wake_pending && cap->active && !cap->closing)
+            ++cap->wait_timeouts;
+        if (error)
+            break;
+    }
+}
+
 static void *cap_pump(void *arg)
 {
     struct vsnd_capture *cap = arg;
@@ -166,12 +204,16 @@ static void *cap_pump(void *arg)
             pthread_cond_wait(&cap->wake, &cap->lock);
             continue;
         }
+        cap_wait(cap);
+        if (!cap->active || cap->closing)
+            continue;
+        cap->wake_pending = false;
         pthread_mutex_unlock(&cap->lock);
         /* Hold the sound channel lock while notifying. The callback may
          * request the current ring position or stop this stream. */
         if (ado_pcm_trylock(cap->pcm, ADO_PCM_CHANNEL_CAPTURE) == EOK) {
             pthread_mutex_lock(&cap->lock);
-            ado_pcm_subchn_t *subchn = cap->active ? cap->subchn : NULL;
+            ado_pcm_subchn_t *subchn = cap->active && !cap->closing ? cap->subchn : NULL;
             int error = EAGAIN;
             int refill = 0;
             if (subchn) {
@@ -190,9 +232,6 @@ static void *cap_pump(void *arg)
                 ado_pcm_error(subchn, SND_PCM_STATE_XRUN);
             ado_pcm_unlock(cap->pcm, ADO_PCM_CHANNEL_CAPTURE);
         }
-        /* Queue returns, including empty polls, are the only pacing input. */
-        const struct timespec poll = { .tv_nsec = 1000000 };
-        nanosleep(&poll, NULL);
         pthread_mutex_lock(&cap->lock);
     }
     pthread_mutex_unlock(&cap->lock);
@@ -316,6 +355,8 @@ static int32_t cap_trigger(HW_CONTEXT_T *hw, PCM_SUBCHN_CONTEXT_T *context,
         if (!error)
             error = vsnd_stream_apply(&cap->rx.stream, VSND_START, NULL);
         if (!error) {
+            cap->wait_timeouts = 0;
+            cap->wake_pending = true;
             cap->active = true;
             pthread_cond_signal(&cap->wake);
         } else {
@@ -409,7 +450,14 @@ int vsnd_capture_register(struct ado_card *card, struct vsnd_transport *transpor
     int error = pthread_mutex_init(&cap->lock, NULL);
     if (error)
         goto free_cap;
-    error = pthread_cond_init(&cap->wake, NULL);
+    pthread_condattr_t wake_attrs;
+    error = pthread_condattr_init(&wake_attrs);
+    if (error)
+        goto free_lock;
+    error = pthread_condattr_setclock(&wake_attrs, CLOCK_MONOTONIC);
+    if (!error)
+        error = pthread_cond_init(&cap->wake, &wake_attrs);
+    pthread_condattr_destroy(&wake_attrs);
     if (error)
         goto free_lock;
     paddr_t physical = 0;
