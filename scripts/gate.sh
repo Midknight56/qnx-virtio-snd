@@ -98,7 +98,12 @@ else
     printf '| S0 | Fresh boot and counts | RED (%s) |\n' "$(tail -1 <<< "$result")"
     ((red+=1))
 fi
-gate_todo T1 'Core and fake device'
+if make -s -C tests/host check-proto check-stream >/dev/null 2>&1; then
+    echo '| T1 | Core and fake device | GREEN (proto and stream host suites) |'
+else
+    echo '| T1 | Core and fake device | RED (make -C tests/host check-proto check-stream) |'
+    ((red+=1))
+fi
 gate_target T2 '440 Hz playback'
 gate_target T3 'Capture'
 gate_target T4 'Two playback clients'

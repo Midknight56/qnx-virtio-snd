@@ -78,16 +78,16 @@ class WavcheckTest(unittest.TestCase):
         self.write_tone(amplitude=1_000)
         self.check("RMS")
 
-    def test_601_frames_short(self):
-        self.write_tone(frames=FRAMES - 601)
+    def test_1200_frames_short(self):
+        self.write_tone(frames=FRAMES - 1200)
         self.check("frames")
 
-    def test_480_frames_short(self):
-        self.write_tone(frames=FRAMES - 480)
+    def test_960_frames_short(self):
+        self.write_tone(frames=FRAMES - 960)
         self.check()
 
-    def test_481_frames_short(self):
-        self.write_tone(frames=FRAMES - 481)
+    def test_961_frames_short(self):
+        self.write_tone(frames=FRAMES - 961)
         self.check("frames")
 
     def test_10_frames_long(self):

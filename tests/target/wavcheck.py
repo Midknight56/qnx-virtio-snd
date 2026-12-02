@@ -107,8 +107,8 @@ def check(args):
         results.extend(report(False, name, detail) for name in signal_checks)
 
     short = args.frames - frames
-    results.append(report(0 <= short <= 480, "frames",
-                          f"{frames} of {args.frames} ({short:+d} short, allowed 0 to 480)"))
+    results.append(report(0 <= short <= args.max_short, "frames",
+                          f"{frames} of {args.frames} ({short:+d} short, allowed 0 to {args.max_short})"))
     return int(not all(results))
 
 
@@ -129,6 +129,9 @@ def main():
     parser.add_argument("--lead-ms", type=float, default=0)
     parser.add_argument("--tail-ms", type=float, default=0)
     parser.add_argument("--silence-ms", type=float, default=1)
+    # QEMU's WAV backend loses the end of a take when it stops: 78 to 495 frames
+    # short in 5 Linux guest runs (first check 5-C2 and 5-G stage 1). 960 = 20 ms at 48 kHz.
+    parser.add_argument("--max-short", type=int, default=960)
     args = parser.parse_args()
     if not (args.rate > 0 and 0 < args.channels and 0 < args.frames
             and 0 < args.frequency < args.rate / 2
