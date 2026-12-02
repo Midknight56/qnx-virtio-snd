@@ -94,6 +94,10 @@ def check(args):
         frequencies = [round(meter.frequency(rate), 4) for meter in meters]
         levels = [math.sqrt(meter.squares / measured_frames) / (1 << (bits - 1))
                   for meter in meters]
+        if args.qemu_mono_sum:
+            # QEMU v8.2.2 audio/mixeng_template.h:121 copies mono to both lanes.
+            # Line 145 sums the lanes when the recorder writes a mono file.
+            levels = [levels[0] / 2]
         gaps = [meter.longest_silence * 1000 / rate for meter in meters]
         results.append(report(all(meter.periods and abs(hz - args.frequency) <= 1
                                   for meter, hz in zip(meters, frequencies)),
@@ -125,6 +129,8 @@ def main():
     parser.add_argument("--frequency", type=float, required=True)
     parser.add_argument("--rms-min", type=float, required=True)
     parser.add_argument("--rms-max", type=float, required=True)
+    parser.add_argument("--qemu-mono-sum", action="store_true",
+                        help="normalize the sum of two identical lanes in a mono QEMU recording")
     parser.add_argument("--frames", type=int, required=True)
     parser.add_argument("--lead-ms", type=float, default=0)
     parser.add_argument("--tail-ms", type=float, default=0)
@@ -133,6 +139,8 @@ def main():
     # short in 5 Linux guest runs (first check 5-C2 and 5-G stage 1). 960 = 20 ms at 48 kHz.
     parser.add_argument("--max-short", type=int, default=960)
     args = parser.parse_args()
+    if args.qemu_mono_sum and args.channels != 1:
+        parser.error("--qemu-mono-sum requires a mono recording")
     if not (args.rate > 0 and 0 < args.channels and 0 < args.frames
             and 0 < args.frequency < args.rate / 2
             and 0 <= args.rms_min <= args.rms_max <= 1

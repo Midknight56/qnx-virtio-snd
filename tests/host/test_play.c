@@ -105,6 +105,51 @@ static int test_refill_ready(void)
     return 0;
 }
 
+struct service_device {
+    struct vsnd_fake_device device;
+    struct vsnd_stream stream;
+    unsigned returned;
+    bool refilled_before_second;
+};
+
+static bool service_return(void *context)
+{
+    struct service_device *test = context;
+    const struct vsnd_pcm_status good = { .status = vsnd_put32(VSND_S_OK) };
+    if (test->returned == 2)
+        return false;
+    if (test->returned == 1)
+        test->refilled_before_second = test->device.submit_calls == 3;
+    ++test->returned;
+    return play_complete(&test->stream, test->returned, &good, sizeof good) == 0;
+}
+
+static void service_refill(void *context)
+{
+    struct service_device *test = context;
+    play_fill(&test->stream, 3 - test->returned);
+}
+
+static int test_service_refill_order(void)
+{
+    struct service_device test = {0};
+    const struct vsnd_params params = {
+        .buffer_bytes = 1536, .period_bytes = 512,
+        .channels = 2, .format = VSND_FMT_S16, .rate = VSND_RATE_48000
+    };
+    vsnd_stream_init(&test.stream, 0, VSND_OUTPUT, &vsnd_fake_ops, &test.device);
+    CHECK(vsnd_stream_apply(&test.stream, VSND_CONFIGURE, &params) == 0);
+    CHECK(vsnd_stream_apply(&test.stream, VSND_PREPARE, NULL) == 0);
+    CHECK(play_fill(&test.stream, 3) == 0);
+    CHECK(vsnd_stream_apply(&test.stream, VSND_START, NULL) == 0);
+
+    /* A third ready period can replace the first return before the second is taken. */
+    play_service(&test, service_return, service_refill);
+    CHECK(test.device.done_calls == 2 && test.device.submit_calls == 3);
+    CHECK(test.refilled_before_second);
+    return 0;
+}
+
 enum { DRAIN_FRAMES = 32, DRAIN_SLOTS = 3 };
 
 struct drain_device {
@@ -195,6 +240,8 @@ int main(void)
     CHECK(test_params() == 0);
     CHECK(test_pump() == 0);
     CHECK(test_refill_ready() == 0);
+    CHECK(test_service_refill_order() == 0);
+    puts("PASS: a ready period replaces the first return before the next return");
     puts("PASS: ready period refill, ring space, wrap, flush and reopen");
     const int short_result = test_drain(17);
     const int partial_result = test_drain(DRAIN_SLOTS * DRAIN_FRAMES + 17);
