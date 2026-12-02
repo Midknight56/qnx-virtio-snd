@@ -1,6 +1,13 @@
+#define _GNU_SOURCE
 #include "check.h"
-#include "../../src/qnx/pcm_cap.c"
+#include "transport.h"
+#include <errno.h>
+#include <pthread.h>
+#include <semaphore.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <time.h>
 
 #define REQUIRE(expr) do { if (!(expr)) { \
     fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #expr); exit(1); \
@@ -9,11 +16,138 @@
 enum { PERIOD = 192, RING = 2 * PERIOD, STREAM_ID = 1 };
 enum { HEADER_PA = 0x1000, SAMPLES_PA = 0x2000, STATUS_PA = 0x3000 };
 
+/* Stand in for the sound manager. The card and capture code below are real. */
+typedef struct ado_card { int unused; } ado_card_t;
+typedef struct hw_context HW_CONTEXT_T;
+typedef struct vsnd_capture PCM_SUBCHN_CONTEXT_T;
+struct pcm_subchn_context;
+typedef uintptr_t paddr_t;
+typedef struct {
+    uint64_t formats;
+    uint32_t chn_flags, min_voices, max_voices, min_frags, min_fragsize;
+    uint32_t max_fragsize, max_dma_size, rates, min_rate, max_rate;
+} ado_pcm_cap_t;
+typedef struct {
+    ado_pcm_cap_t *caps;
+    pthread_mutex_t channel;
+} ado_pcm_t, ado_pcm_subchn_t;
+typedef struct {
+    struct { int format, rate, voices, interleave; } format;
+    struct { uint64_t phys_addr; } pcmbuf;
+    uint32_t frag_size, nfrags;
+} ado_pcm_hw_params_t;
+enum pcm_trigger { ADO_PCM_TRIGGER_GO, ADO_PCM_TRIGGER_STOP_DRAIN, ADO_PCM_TRIGGER_STOP_DROP };
+typedef struct {
+    int32_t (*acquire)(HW_CONTEXT_T *, PCM_SUBCHN_CONTEXT_T **, ado_pcm_hw_params_t *,
+                       ado_pcm_subchn_t *, uint32_t *);
+    int32_t (*release)(HW_CONTEXT_T *, PCM_SUBCHN_CONTEXT_T *);
+    int32_t (*prepare)(HW_CONTEXT_T *, PCM_SUBCHN_CONTEXT_T *);
+    int32_t (*trigger)(HW_CONTEXT_T *, PCM_SUBCHN_CONTEXT_T *, enum pcm_trigger);
+    uint32_t (*position)(HW_CONTEXT_T *, PCM_SUBCHN_CONTEXT_T *,
+                         const ado_pcm_hw_params_t *, uint32_t *);
+} ado_pcm_hw_t;
+typedef struct {
+    unsigned subchns;
+    ado_pcm_cap_t *capabilities;
+    ado_pcm_hw_t *hw_funcs;
+} ado_pcm_config_t;
+enum {
+    EOK = 0, PROT_NOCACHE = 0, MAP_PHYS = 0, NOFD = -1, ADO_MAJOR_VERSION = 1,
+    _SLOGC_AUDIO = 0, _SLOG_INFO = 0, ADO_PCM_CHANNEL_CAPTURE = 1,
+    ADO_PCM_PARAMS_NO_CHANNEL = 1, ADO_PCM_PARAMS_BAD_VOICES,
+    ADO_PCM_PARAMS_BAD_FORMAT, ADO_PCM_PARAMS_BAD_RATE, ADO_PCM_PARAMS_BAD_MODE,
+    ADO_BUF_DMA_SAFE, SND_PCM_STATE_XRUN,
+    SND_PCM_FORMAT_S16_LE, SND_PCM_FORMAT_S32_LE,
+    ADO_PCM_FMTBIT_S16_LE = 1, ADO_PCM_FMTBIT_S32_LE = 2,
+    SNDRV_PCM_INFO_BLOCK_TRANSFER = 1, SNDRV_PCM_INFO_INTERLEAVED = 2,
+    SNDRV_PCM_INFO_MMAP = 4, SNDRV_PCM_INFO_MMAP_VALID = 8,
+};
+
+static sem_t pump_waiting, period_done;
+
+static int capture_timedwait(pthread_cond_t *cond, pthread_mutex_t *lock,
+                             const struct timespec *deadline)
+{
+    REQUIRE(sem_post(&pump_waiting) == 0);
+    /* Require the interrupt to wake the pump even on a slow test runner. */
+    (void)deadline;
+    return pthread_cond_wait(cond, lock);
+}
+
+static int mem_offset64(void *mem, int fd, size_t bytes, off64_t *physical, size_t *contiguous)
+{
+    REQUIRE(fd == NOFD);
+    *physical = (uintptr_t)mem;
+    *contiguous = bytes;
+    return 0;
+}
+
+static void *ado_mmap_phys(ado_card_t *card, size_t bytes, int protection, paddr_t *physical)
+{
+    REQUIRE(card != NULL && protection == (PROT_READ | PROT_WRITE));
+    void *mem = calloc(1, bytes);
+    *physical = (uintptr_t)mem;
+    return mem;
+}
+
+static ado_pcm_t *ado_pcm_create(ado_card_t *card, const char *name, unsigned device,
+                                 const char *id, void *output, const ado_pcm_config_t *input)
+{
+    REQUIRE(card && name && id && !device && !output && input->subchns == 1);
+    ado_pcm_t *pcm = calloc(1, sizeof *pcm);
+    REQUIRE(pcm && pthread_mutex_init(&pcm->channel, NULL) == 0);
+    pcm->caps = input->capabilities;
+    return pcm;
+}
+
+static void ado_pcm_destroy(ado_pcm_t *pcm)
+{
+    REQUIRE(pthread_mutex_destroy(&pcm->channel) == 0);
+    free(pcm);
+}
+
+#define _SLOG_SETCODE(a, b) ((a) + (b))
+#define slogf(code, level, ...) ((void)(code), (void)(level), log_message(__VA_ARGS__))
+#define ado_error_fmt log_message
+#define ado_card_set_shortname(card, name) ((void)(card), (void)(name))
+#define ado_card_set_longname(card, name, flags) ((void)(card), (void)(name), (void)(flags))
+#define ado_pcm_caps(pcm, channel) ((void)(channel), (pcm)->caps)
+#define ado_pcm_subchn_caps(subchn) ((subchn)->caps)
+#define ado_pcm_trylock(pcm, which) ((void)(which), pthread_mutex_trylock(&(pcm)->channel))
+#define ado_pcm_unlock(pcm, which) ((void)(which), pthread_mutex_unlock(&(pcm)->channel))
+#define ado_pcm_rate2flag(hz) ((hz) == 48000 ? 1u : 0u)
+#define ado_subchn_buf_alloc(subchn, params, flags) ((void)(subchn), (void)(params), (void)(flags), 0)
+#define ado_subchn_buf_free(subchn) ((void)(subchn))
+#define ado_munmap_phys(card, mem, bytes) ((void)(card), (void)(bytes), free(mem))
+#define ado_pcm_error(subchn, state) REQUIRE((subchn) == NULL && (state) == 0)
+#define dma_interrupt(subchn) REQUIRE((subchn) && sem_post(&period_done) == 0)
+
+static void log_message(const char *format, ...)
+{
+    (void)format;
+}
+
+#define VSND_CARD_HOST_TEST
+#include "../../src/qnx/card.c"
+#define pthread_cond_timedwait capture_timedwait
+#pragma GCC diagnostic push
+/* The stand alone capture object can have unresolved weak card calls. */
+#pragma GCC diagnostic ignored "-Waddress"
+#include "../../src/qnx/pcm_cap.c"
+#pragma GCC diagnostic pop
+#undef pthread_cond_timedwait
+#undef VSND_CARD_HOST_TEST
+
 struct vsnd_transport {
     struct vsnd_segment segments[3];
     void *cookie;
     uint32_t written;
     bool ready;
+    void *control_cookie;
+    uint32_t control_written;
+    unsigned control_calls, acked;
+    vsnd_irq_fn irq;
+    void *irq_context;
 };
 
 struct fixture {
@@ -28,6 +162,49 @@ struct fixture {
 int vsnd_add(struct vsnd_transport *transport, enum vsnd_queue queue,
              const struct vsnd_segment *segments, size_t count, void *cookie)
 {
+    if (queue == VSND_CONTROLQ) {
+        REQUIRE(count == 2 && !transport->control_cookie);
+        REQUIRE(!segments[0].device_writes && segments[1].device_writes);
+        const struct vsnd_query *query = (const void *)(uintptr_t)segments[0].physical;
+        struct pcm_offer_reply *reply = (void *)(uintptr_t)segments[1].physical;
+        const uint32_t code = vsnd_get32(query->hdr.code);
+        const uint32_t id = vsnd_get32(query->start_id);
+        reply->status.code = vsnd_put32(VSND_S_OK);
+        if (code == VSND_PCM_INFO) {
+            REQUIRE(segments[0].bytes == sizeof *query && segments[1].bytes == sizeof *reply);
+            REQUIRE(id <= STREAM_ID);
+            reply->offer = (struct vsnd_pcm_info){
+                .direction = id == STREAM_ID ? VSND_INPUT : VSND_OUTPUT,
+                .channels_min = 1, .channels_max = 2,
+                .formats = vsnd_put64(UINT64_C(1) << VSND_FMT_S16),
+                .rates = vsnd_put64(UINT64_C(1) << VSND_RATE_48000),
+            };
+        } else {
+            static const enum vsnd_request expected[] = {
+                VSND_PCM_SET_PARAMS, VSND_PCM_PREPARE, VSND_PCM_START,
+                VSND_PCM_STOP, VSND_PCM_RELEASE,
+            };
+            REQUIRE(transport->control_calls < sizeof expected / sizeof expected[0]);
+            REQUIRE(code == expected[transport->control_calls++] && id == STREAM_ID);
+            REQUIRE(segments[1].bytes == sizeof reply->status);
+            if (code == VSND_PCM_SET_PARAMS) {
+                const struct vsnd_pcm_set_params *params = (const void *)query;
+                REQUIRE(segments[0].bytes == sizeof *params);
+                REQUIRE(vsnd_get32(params->period_bytes) == PERIOD);
+                REQUIRE(vsnd_get32(params->buffer_bytes) == RING);
+                REQUIRE(params->channels == 2 && params->rate == VSND_RATE_48000);
+            } else {
+                REQUIRE(segments[0].bytes == sizeof(struct vsnd_pcm_hdr));
+            }
+            if (code == VSND_PCM_RELEASE) {
+                transport->written = sizeof(struct vsnd_pcm_status);
+                transport->ready = true;
+            }
+        }
+        transport->control_cookie = cookie;
+        transport->control_written = segments[1].bytes;
+        return 0;
+    }
     CHECK(queue == VSND_RXQ);
     CHECK(count == 3);
     CHECK(transport->cookie == NULL);
@@ -40,6 +217,13 @@ int vsnd_add(struct vsnd_transport *transport, enum vsnd_queue queue,
 int vsnd_used(struct vsnd_transport *transport, enum vsnd_queue queue,
               void **cookie, uint32_t *written)
 {
+    if (queue == VSND_CONTROLQ) {
+        REQUIRE(transport->control_cookie);
+        *cookie = transport->control_cookie;
+        *written = transport->control_written;
+        transport->control_cookie = NULL;
+        return 0;
+    }
     CHECK(queue == VSND_RXQ);
     if (!transport->ready)
         return EAGAIN;
@@ -47,6 +231,144 @@ int vsnd_used(struct vsnd_transport *transport, enum vsnd_queue queue,
     *written = transport->written;
     transport->cookie = NULL;
     transport->ready = false;
+    return 0;
+}
+
+static struct vsnd_transport test_transport;
+
+int vsnd_find(unsigned instance, struct vsnd_transport **out)
+{
+    REQUIRE(instance == 0);
+    *out = &test_transport;
+    return 0;
+}
+
+int vsnd_features(struct vsnd_transport *transport, uint64_t wanted, uint64_t *accepted)
+{
+    REQUIRE(transport == &test_transport);
+    *accepted = wanted;
+    return 0;
+}
+
+int vsnd_config(struct vsnd_transport *transport, struct vsnd_counts *out)
+{
+    REQUIRE(transport == &test_transport);
+    *out = (struct vsnd_counts){ .streams = 2 };
+    return 0;
+}
+
+int vsnd_make_queue(struct vsnd_transport *transport, enum vsnd_queue queue,
+                    uint16_t requested, uint16_t *actual)
+{
+    REQUIRE(transport == &test_transport && queue <= VSND_RXQ);
+    *actual = requested;
+    return 0;
+}
+
+int vsnd_ready(struct vsnd_transport *transport) { return transport == &test_transport ? 0 : EINVAL; }
+int vsnd_reset(struct vsnd_transport *transport) { return vsnd_ready(transport); }
+void vsnd_close(struct vsnd_transport *transport) { REQUIRE(transport == &test_transport); }
+bool vsnd_needs_reset(struct vsnd_transport *transport) { REQUIRE(transport == &test_transport); return false; }
+
+int vsnd_notify(struct vsnd_transport *transport, enum vsnd_queue queue)
+{
+    REQUIRE(transport == &test_transport && (queue == VSND_CONTROLQ || queue == VSND_RXQ));
+    return 0;
+}
+
+int vsnd_irq_attach(struct vsnd_transport *transport, vsnd_irq_fn fn, void *context)
+{
+    REQUIRE(transport == &test_transport);
+    transport->irq = fn;
+    transport->irq_context = context;
+    return 0;
+}
+
+void vsnd_irq_ack(struct vsnd_transport *transport, unsigned causes)
+{
+    REQUIRE(transport == &test_transport);
+    transport->acked |= causes;
+}
+
+void vsnd_irq_detach(struct vsnd_transport *transport)
+{
+    REQUIRE(transport == &test_transport);
+    transport->irq = NULL;
+}
+
+static struct pcm_subchn_context {
+    pthread_mutex_t *lock;
+    unsigned wakes;
+} test_playback;
+
+int vsnd_play_register(HW_CONTEXT_T *hw, ado_card_t *card, struct vsnd_transport *transport,
+                       pthread_mutex_t *lock, uint32_t id, const struct vsnd_pcm_info *offer,
+                       struct pcm_subchn_context **out)
+{
+    REQUIRE(hw && card && transport == &test_transport && id == 0);
+    REQUIRE(offer->direction == VSND_OUTPUT);
+    test_playback.lock = lock;
+    *out = &test_playback;
+    return 0;
+}
+
+void vsnd_play_wake(struct pcm_subchn_context *play) { ++play->wakes; }
+void vsnd_play_quiesce(struct pcm_subchn_context *play) { REQUIRE(play == &test_playback); }
+void vsnd_play_destroy(struct pcm_subchn_context *play) { REQUIRE(play == &test_playback); }
+ado_pcm_t *vsnd_play_pcm(struct pcm_subchn_context *play) { REQUIRE(play == &test_playback); return NULL; }
+
+static int wait_for(sem_t *sem)
+{
+    struct timespec deadline;
+    REQUIRE(clock_gettime(CLOCK_REALTIME, &deadline) == 0);
+    deadline.tv_sec += 2;
+    return sem_timedwait(sem, &deadline);
+}
+
+static int check_card_capture(void)
+{
+    CHECK(sem_init(&pump_waiting, 0, 0) == 0);
+    CHECK(sem_init(&period_done, 0, 0) == 0);
+    ado_card_t card = {0};
+    HW_CONTEXT_T *hw;
+    const int initialized = card_dll_init(&hw, &card);
+    if (initialized)
+        fprintf(stderr, "Card registration returned %s\n", strerror(errno));
+    CHECK(initialized == 0);
+    struct vsnd_capture *cap = hw->capture;
+    CHECK(cap && cap->transport_lock == test_playback.lock && cap->transport_lock == &hw->lock);
+
+    ado_pcm_hw_params_t params = {
+        .format = { SND_PCM_FORMAT_S16_LE, 48000, 2, 1 },
+        .pcmbuf = { SAMPLES_PA }, .frag_size = PERIOD, .nfrags = RING / PERIOD,
+    };
+    PCM_SUBCHN_CONTEXT_T *channel;
+    uint32_t why;
+    CHECK(callbacks.acquire(hw, &channel, &params, cap->pcm, &why) == 0);
+    CHECK(callbacks.prepare(hw, channel) == 0);
+    CHECK(callbacks.trigger(hw, channel, ADO_PCM_TRIGGER_GO) == 0);
+    CHECK(wait_for(&pump_waiting) == 0);
+
+    pthread_mutex_lock(&hw->lock);
+    cap->rx.status->status = vsnd_put32(VSND_S_OK);
+    test_transport.written = PERIOD + sizeof *cap->rx.status;
+    test_transport.ready = true;
+    pthread_mutex_unlock(&hw->lock);
+    test_transport.irq(test_transport.irq_context, 2);
+    CHECK(test_transport.acked == 2 && test_playback.wakes == 0);
+    CHECK(sem_trywait(&period_done) == -1 && errno == EAGAIN);
+    test_transport.irq(test_transport.irq_context, 1);
+    CHECK(test_transport.acked == 3 && test_playback.wakes == 1);
+    CHECK(wait_for(&period_done) == 0);
+    CHECK(callbacks.position(hw, channel, &params, NULL) == PERIOD);
+
+    CHECK(callbacks.trigger(hw, channel, ADO_PCM_TRIGGER_STOP_DROP) == 0);
+    CHECK(callbacks.release(hw, channel) == 0);
+    CHECK(test_transport.control_calls == 5);
+    CHECK(card_dll_destroy(hw) == 0 && !test_transport.irq);
+    CHECK(sem_destroy(&period_done) == 0);
+    CHECK(sem_destroy(&pump_waiting) == 0);
+    puts("PASS: card capture registration, shared lock, five controls and queue interrupt");
     return 0;
 }
 
@@ -118,6 +440,7 @@ static void close_input(struct fixture *f)
 
 int main(void)
 {
+    CHECK(check_card_capture() == 0);
     struct fixture f = {0};
     f.rx.transport = &f.transport;
     f.rx.header = &f.header;
