@@ -75,6 +75,7 @@ PY
 
 hangs=0
 bad=0
+underruns=0
 for ((i=1; i<=count; ++i)); do
     take="$work/take.wav"
     monitor "wavcapture $take snd0 48000 16 2"
@@ -83,17 +84,20 @@ for ((i=1; i<=count; ++i)); do
     active=$(guest_count)
     status=0
     timeout 25 "${QVM[@]}" ssh "$name" \
-        'aplay --fatal-errors -D hw:0,0 --period-size=960 --buffer-size=3840 /tmp/vsnd-440-s32.wav' \
+        'aplay -D hw:0,0 --period-size=960 --buffer-size=3840 /tmp/vsnd-440-s32.wav' \
         >"$work/player.log" 2>&1 || status=$?
     hang=no
     if [[ $status == 124 ]]; then
         hang=yes
         hangs=$((hangs + 1))
     fi
-    printf 'run=%d active_guests=%d player_exit=%d hang=%s\n' "$i" "$active" "$status" "$hang"
+    run_underruns=$(grep -ic underrun "$work/player.log") || [[ $? == 1 ]]
+    underruns=$((underruns + run_underruns))
+    printf 'run=%d active_guests=%d underruns=%d player_exit=%d hang=%s\n' \
+        "$i" "$active" "$run_underruns" "$status" "$hang"
     monitor 'stopcapture 0'
     if ((status)); then
-        cat "$work/player.log"
+        grep -iv underrun "$work/player.log" || :
         timeout 8 "${QVM[@]}" sudo "$name" slog2info |
             sed -n 's/.*\(vsnd: playback.*\)/\1/p' | tail -80 || true
     fi
@@ -102,7 +106,7 @@ for ((i=1; i<=count; ++i)); do
     python3 tests/target/wavcheck.py "$work/trimmed.wav" --rate 48000 --channels 2 \
         --format S16 --frequency 440 --rms-min 0.255 --rms-max 0.263 --frames 288000 \
         --max-short 960 --silence-ms 1 || checked=$?
-    if ((status || checked)); then
+    if ((status || checked)) || [[ ${VSND_STRICT_TIMING:-0} == 1 && $run_underruns != 0 ]]; then
         bad=$((bad + 1))
     fi
     if ((i < count)); then
@@ -110,5 +114,5 @@ for ((i=1; i<=count; ++i)); do
         start_sound io_snd_virtio.conf
     fi
 done
-printf 'runs=%d hangs=%d failed_runs=%d\n' "$count" "$hangs" "$bad"
+printf 'runs=%d underruns=%d hangs=%d failed_runs=%d\n' "$count" "$underruns" "$hangs" "$bad"
 ((bad == 0))

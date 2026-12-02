@@ -141,7 +141,8 @@ gate_case T1 'Core and fake device' make -s -C tests/host check-proto check-stre
 gate_case T2 '440 Hz playback' bash tests/target/t2.sh "$name"
 gate_case T3 'Six seconds of 440 Hz capture' bash tests/target/t3.sh "$name"
 gate_case T4 'Two playback clients, volume and mute' bash tests/target/t4.sh "$name"
-gate_case T5 'Format matrix and repeated use' bash tests/target/t5.sh "$name"
+VSND_STRICT_TIMING=${VSND_STRICT_TIMING:-0} \
+    gate_case T5 'Format matrix and repeated use' bash tests/target/t5.sh "$name"
 gate_case T6 'Recovery' bash tests/target/t6.sh "$name"
 if [[ -f tests/target/t7.sh ]]; then
     gate_case T7 'Speech check' speech

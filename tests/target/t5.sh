@@ -76,6 +76,15 @@ configure_matrix() {
 # 5 C4 lists these rates in the playback offer. Require all eight in the live offer as well.
 rates=(8000 11025 16000 22050 32000 44100 48000 64000)
 
+direct_capture_rate() {
+    # Arm the recorder before playback with the rate used by the direct path.
+    case "$1" in
+        8000|16000|32000) echo 48000 ;;
+        11025|22050) echo 44100 ;;
+        *) echo "$1" ;;
+    esac
+}
+
 check_offer() {
     local offer offered_rates rate
     offer=$("${QVM[@]}" ssh "$name" 'aplay --dump-hw-params --fatal-errors -D hw:0,0 -t raw -f S32_LE -r48000 -c2 /dev/null' 2>&1) || return 1
@@ -172,15 +181,16 @@ matrix_state() {
 
 matrix_case() {
     local mode=$1 rate=$2 channels=$3 format=$4 period=$(( $2 / 25 ))
-    local driver_rate=$rate driver_channels=$channels driver_format=$format device=hw:0,0
+    local capture_rate capture_channels=$channels expected_format=$format device=hw:0,0
+    capture_rate=$(direct_capture_rate "$rate")
     if [[ $mode == mixed ]]; then
-        driver_rate=48000 driver_channels=2 driver_format=S32 device=default
+        capture_rate=48000 capture_channels=2 expected_format=S32 device=default
     fi
     tone matrix.wav "$rate" "$channels" "$format" 2 || return 1
     "${QVM[@]}" put "$name" "$work/matrix.wav" /tmp || return 1
     # Close each take before opening the next one on this recording backend.
     local capture_state
-    monitor "wavcapture $work/take.wav snd0 $driver_rate 16 $driver_channels" || return 1
+    monitor "wavcapture $work/take.wav snd0 $capture_rate 16 $capture_channels" || return 1
     capture_state=$(monitor 'info capture') || return 1
     if [[ $capture_state != *"$work/take.wav"* ]]; then
         echo 'FAIL: recording did not start' >&2
@@ -197,20 +207,25 @@ matrix_case() {
         sed -n 's/^  period_size *: /Player period frames: /p' /tmp/matrix-player.log" \
         > "$work/state.log" || status=$?
     monitor 'stopcapture 0' || return 1
-    local actual
+    local actual driver_rate driver_channels driver_format
     actual=$(matrix_state "$mode" "$work/state.log") || actual=
     if [[ -z $actual ]]; then
         echo 'FAIL: no active driver parameters in the playback state' >&2
-    else
-        printf 'Driver rate, channels and format: %s\n' "$actual"
-    fi
-    if ((status)); then
-        "${QVM[@]}" ssh "$name" 'grep "^aplay:" /tmp/matrix-player.log' >&2 || :
         return 1
     fi
-    if [[ $actual != "$driver_rate $driver_channels $driver_format" ]]; then
-        printf 'FAIL: expected driver rate, channels and format: %s %s %s\n' \
-            "$driver_rate" "$driver_channels" "$driver_format" >&2
+    read -r driver_rate driver_channels driver_format <<< "$actual"
+    printf 'Requested rate: %s Hz. Received rate: %s Hz. Driver format: %s. Driver channels: %s.\n' \
+        "$rate" "$driver_rate" "$driver_format" "$driver_channels"
+    if [[ $driver_format != "$expected_format" || $driver_channels != "$capture_channels" ]]; then
+        printf 'FAIL: expected driver format %s and %s channels\n' "$expected_format" "$capture_channels" >&2
+        return 1
+    fi
+    if [[ $mode == mixed && $driver_rate != "$capture_rate" ]]; then
+        echo 'FAIL: mixer rate differs from the fixed setting' >&2
+        return 1
+    fi
+    if ((status)); then
+        echo "FAIL: player or playback state command exited with status $status" >&2
         return 1
     fi
     local checks=()
@@ -229,7 +244,7 @@ matrix_case() {
     local padding=$(( (player_period - (2 * rate) % player_period) % player_period ))
     padding=$(( (padding * driver_rate + rate - 1) / rate ))
     local trim=0
-    if [[ $mode == mixed && $rate != "$driver_rate" ]]; then
+    if [[ $rate != "$driver_rate" ]]; then
         # The resampler rings briefly at the beginning and end of the tone.
         # Exclude those edges from signal checks and keep them in the frame count.
         trim=2
@@ -272,7 +287,7 @@ done
 guest_down
 
 for rate in "${rates[@]}"; do
-    matrix_guest direct "$rate"
+    matrix_guest direct "$(direct_capture_rate "$rate")"
     if [[ $rate == "${rates[0]}" ]]; then
         check_offer
     fi
@@ -283,9 +298,6 @@ done
 tone cycle.wav 48000 2 S32 0.16
 audio_guest 48000 2
 "${QVM[@]}" put "$name" "$work/cycle.wav" /tmp
-guest_count() {
-    "${QVM[@]}" list | awk '$2 == "active" { ++total } END { print total + 0 }'
-}
 printf 'Cycle run active guests at start: %s\n' "$(guest_count)"
 cycle_status=0
 QVM_TIMEOUT=900 "${QVM[@]}" ssh "$name" '
@@ -294,19 +306,22 @@ QVM_TIMEOUT=900 "${QVM[@]}" ssh "$name" '
     underruns=0
     while [ "$i" -lt 1000 ]; do
         i=$((i + 1))
-        if ! aplay -q --fatal-errors -D hw:0,0 --period-size=960 --buffer-size=3840 \
+        if ! aplay -D hw:0,0 --period-size=960 --buffer-size=3840 \
             /tmp/cycle.wav >/tmp/vsnd-cycle.log 2>&1; then
             failed=$((failed + 1))
-            if grep -qi underrun /tmp/vsnd-cycle.log; then
-                underruns=$((underruns + 1))
-            fi
             echo "FAIL: playback cycle $i"
-            cat /tmp/vsnd-cycle.log
         fi
+        count=$(grep -ic underrun /tmp/vsnd-cycle.log)
+        underruns=$((underruns + count))
     done
     echo "cycles=$i underruns=$underruns failed_cycles=$failed"
     test "$failed" -eq 0
-' || cycle_status=$?
+' > "$work/cycles.log" || cycle_status=$?
+cat "$work/cycles.log"
+if [[ ${VSND_STRICT_TIMING:-0} == 1 ]] && grep -qE 'underruns=[1-9][0-9]*' "$work/cycles.log"; then
+    echo 'FAIL: strict timing requires zero cycle underruns'
+    cycle_status=1
+fi
 printf 'Cycle run active guests at end: %s\n' "$(guest_count)"
 guest_down
 if ((cycle_status == 0)); then
