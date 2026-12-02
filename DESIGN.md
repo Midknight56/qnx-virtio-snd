@@ -69,6 +69,8 @@ pthread_mutex_t *vsnd_card_transport_mutex(struct vsnd_transport *transport);
 /* Send one PCM control request (SET_PARAMS, PREPARE, START, STOP, RELEASE) and wait for its status. */
 int vsnd_card_pcm_control(struct vsnd_transport *transport, uint32_t stream,
                           enum vsnd_request code, const struct vsnd_params *params);
+/* In pcm_cap.c. card_irq calls it on each queue interrupt (weak link in card.c). */
+void vsnd_capture_wake(struct vsnd_capture *capture);
 ```
 
 Capture holds the lock through each control reply. Playback must use the same lock for its own requests.
