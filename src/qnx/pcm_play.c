@@ -97,6 +97,7 @@ struct pcm_subchn_context {
     struct play_message *messages;
     uint64_t message_physical;
     struct play_period periods[PLAY_DEPTH];
+    time_t next_completion_log;
 };
 
 static int send_control(void *context, uint32_t id, enum vsnd_request code,
@@ -369,8 +370,15 @@ static bool retire_tx(void *context)
     int error = play_complete(&play->stream, play->periods[index].ticket,
                               &play->messages[index].status, written);
     if (error) {
-        ado_error_fmt("vsnd: playback completion error %d", error);
-    } else {
+        struct timespec now;
+        if (clock_gettime(CLOCK_MONOTONIC, &now) == 0 &&
+            now.tv_sec >= play->next_completion_log) {
+            play->next_completion_log = now.tv_sec + 5;
+            ado_error_fmt("vsnd: playback completion error %d", error);
+        }
+    }
+    /* EIO still retires the period and frees its space in the playback ring. */
+    if (error == 0 || error == EIO) {
         ado_pcm_subchn_t *subchn = play->subchn;
         pthread_mutex_unlock(play->lock);
         dma_interrupt(subchn);

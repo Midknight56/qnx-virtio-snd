@@ -28,6 +28,38 @@ static int test_params(void)
     return 0;
 }
 
+static int test_error_completion(void)
+{
+    struct vsnd_fake_device device = {0};
+    struct vsnd_stream stream;
+    const struct vsnd_params params = {
+        .buffer_bytes = 1008, .period_bytes = 252,
+        .channels = 1, .format = VSND_FMT_S16, .rate = VSND_RATE_22050
+    };
+    const struct vsnd_pcm_status failed = { .status = vsnd_put32(VSND_S_IO_ERR) };
+    const struct vsnd_pcm_status good = { .status = vsnd_put32(VSND_S_OK) };
+
+    vsnd_stream_init(&stream, 0, VSND_OUTPUT, &vsnd_fake_ops, &device);
+    CHECK(vsnd_stream_apply(&stream, VSND_CONFIGURE, &params) == 0);
+    CHECK(vsnd_stream_apply(&stream, VSND_PREPARE, NULL) == 0);
+    CHECK(vsnd_stream_submit(&stream) == 0);
+    CHECK(vsnd_stream_apply(&stream, VSND_START, NULL) == 0);
+    const uint64_t failed_ticket = device.ticket;
+    CHECK(play_complete(&stream, failed_ticket, &failed, sizeof failed) == EIO);
+    CHECK(vsnd_stream_submit(&stream) == 0);
+    if (device.offset != stream.position || device.done_calls != 1 ||
+        device.position != stream.position) {
+        fprintf(stderr, "FAIL: returned error: next offset %u, position %u, notices %u\n",
+                device.offset, stream.position, device.done_calls);
+        return 1;
+    }
+    CHECK(play_complete(&stream, failed_ticket, &failed, sizeof failed) == EINVAL);
+    CHECK(play_complete(&stream, device.ticket, &good, sizeof good) == 0);
+    CHECK(device.done_calls == 2 && stream.position == 2 * params.period_bytes);
+    puts("PASS: returned error advances playback one period and keeps the next offset in step");
+    return 0;
+}
+
 static int test_pump(void)
 {
     struct vsnd_fake_device device = {0};
@@ -57,19 +89,19 @@ static int test_pump(void)
 
     CHECK(play_complete(&stream, 4, &flushed, sizeof flushed) == EIO);
     CHECK(play_complete(&stream, 5, &good, sizeof good - 1) == EIO);
-    CHECK(device.done_calls == 3 && stream.position == 0 && stream.inflight == 0);
+    CHECK(device.done_calls == 5 && stream.position == 1024 && stream.inflight == 0);
     CHECK(play_fill(&stream, 3) == 0);
     CHECK(vsnd_stream_apply(&stream, VSND_STOP, NULL) == 0);
     CHECK(play_complete(&stream, 6, &good, sizeof good) == 0);
     CHECK(play_complete(&stream, 7, &flushed, sizeof flushed) == 0);
     CHECK(play_fill(&stream, 3) == 0);
-    CHECK(device.done_calls == 3 && stream.position == 0 && stream.inflight == 0);
+    CHECK(device.done_calls == 5 && stream.position == 1024 && stream.inflight == 0);
     CHECK(vsnd_stream_apply(&stream, VSND_RELEASE, NULL) == 0);
     CHECK(vsnd_stream_apply(&stream, VSND_CONFIGURE, &params) == 0);
     CHECK(vsnd_stream_apply(&stream, VSND_PREPARE, NULL) == 0);
     CHECK(vsnd_stream_submit(&stream) == 0 && device.offset == 0);
     CHECK(play_complete(&stream, 7, &good, sizeof good) == EINVAL);
-    CHECK(device.done_calls == 3 && stream.position == 0);
+    CHECK(device.done_calls == 5 && stream.position == 0);
     return 0;
 }
 
@@ -238,6 +270,7 @@ static int test_drain(unsigned total)
 int main(void)
 {
     CHECK(test_params() == 0);
+    CHECK(test_error_completion() == 0);
     CHECK(test_pump() == 0);
     CHECK(test_refill_ready() == 0);
     CHECK(test_service_refill_order() == 0);

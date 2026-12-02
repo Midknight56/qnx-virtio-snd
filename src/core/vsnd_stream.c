@@ -39,8 +39,7 @@ int vsnd_stream_apply(struct vsnd_stream *s, enum vsnd_action action,
     case VSND_PREPARE: {
         if (s->state != VSND_CONFIGURED)
             return EINVAL;
-        /* Start at offset zero. Tickets also track the next buffer offset
-         * when a returned period does not advance the reported position. */
+        /* Start at offset zero and keep tickets distinct across prepares. */
         const uint32_t periods = s->params.buffer_bytes / s->params.period_bytes;
         const uint64_t offset = (next_ticket - 1) % periods;
         if (offset != 0) {
@@ -129,11 +128,12 @@ int vsnd_stream_complete(struct vsnd_stream *s, uint64_t ticket, enum vsnd_statu
     s->oldest_ticket = s->inflight == 0 ? 0 : ticket + 1;
     if (s->state == VSND_STOPPED)
         return 0;
-    if (status != VSND_S_OK)
+    if (status != VSND_S_OK &&
+        (s->direction != VSND_OUTPUT || s->state != VSND_RUNNING))
         return EIO;
 
     s->position = (s->position + s->params.period_bytes) % s->params.buffer_bytes;
     if (s->ops->done != NULL)
         s->ops->done(s->device, s->id, s->position);
-    return 0;
+    return status == VSND_S_OK ? 0 : EIO;
 }
