@@ -1,0 +1,20 @@
+test_banned_word_in_one_frame (__main__.WordCheck.test_banned_word_in_one_frame) ... ok
+test_clean_frame (__main__.WordCheck.test_clean_frame) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.328s
+
+OK
+PASS 01-tone.mp4. 10 s. 1920 x 1080.
+PASS 02-record.mp4. 8 s. 1920 x 1080.
+PASS 03-mix.mp4. 12 s. 1920 x 1080.
+PASS 04-recovery.mp4. 12 s. 1920 x 1080.
+PASS 05-speech.mp4. 8 s. 1920 x 1080.
+PASS 06-gate.mp4. 10 s. 1920 x 1080.
+PASS virtio-sound.mp4. 60 s. 1920 x 1080.
+PASS The joined film carries the recorded tone and the later clips are silent.
+PASS Six caption blocks match the clip boundaries.
+PASS 01-tone.png matches the clip at 6 s.
+PASS 03-mix.png matches the clip at 4 s.
+PASS 06-gate.png matches the clip at 4 s.
+PASS 30 frames at 2 s intervals. No blocked words found.

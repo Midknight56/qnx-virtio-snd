@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:10,000
+The driver loads on a fresh boot. Hear its first tone.
+
+2
+00:00:10,000 --> 00:00:18,000
+T3 records the tone from the device.
+
+3
+00:00:18,000 --> 00:00:30,000
+T4 plays two tones together, lowers the volume and mutes both.
+
+4
+00:00:30,000 --> 00:00:42,000
+T6 plays again after the player is killed, the service restarts and the device resets.
+
+5
+00:00:42,000 --> 00:00:50,000
+T7 compares speech read back from the recording with the original words.
+
+6
+00:00:50,000 --> 00:01:00,000
+Every row in the fresh test run is green.
