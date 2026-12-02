@@ -13,6 +13,9 @@ export PATH="$work/bin:$PATH"
 
 cat > "$work/bin/qvm" <<'SH'
 #!/usr/bin/env bash
+if [[ $1 == list ]]; then
+    printf 'NAME STATE SSH\nfixture-peer active 22200\nfixture-off inactive 22210\n'
+fi
 if [[ $1 == sudo ]]; then
     echo 'vsnd: jacks=0 streams=2 chmaps=0'
 fi
@@ -36,7 +39,13 @@ for id in 2 3 4 5 6 7; do
 #!/usr/bin/env bash
 printf '%s %s\n' "${0##*/}" "$*" >> "$CASE_LOG"
 echo 'guard: no raw guest output in the table'
-[[ ${0##*/} != t6.sh ]]
+if [[ ${0##*/} == t3.sh ]]; then
+    echo 'Capture safety waits: 0 (limit 30)'
+fi
+if [[ ${0##*/} == t6.sh ]]; then
+    printf '%s: kill_player\nPASS: restart_sound\nPASS: reset_device\n' "${KILL_RESULT:-FAIL}"
+    [[ ${KILL_RESULT:-FAIL} == PASS ]]
+fi
 SH
 done
 
@@ -48,12 +57,13 @@ expected=$(cat <<'END'
 up stage2-fixture
 down stage2-fixture
 t2.sh stage2-fixture
+t3.sh stage2-fixture
+t4.sh stage2-fixture
 t5.sh stage2-fixture
 t6.sh stage2-fixture
 up stage2-fixture
 t7.sh stage2-fixture
 down stage2-fixture
-t5.sh --long stage2-fixture
 END
 )
 if [[ $(cat "$CASE_LOG") != "$expected" ]]; then
@@ -62,17 +72,40 @@ if [[ $(cat "$CASE_LOG") != "$expected" ]]; then
     exit 1
 fi
 [[ $status == 1 ]]
-grep -qE '^\| T3 \|.*RED.*5 J' "$work/table"
-grep -qE '^\| T4 \|.*RED.*5 F' "$work/table"
-grep -qE '^\| T6 \|.*RED \(exit 1\)' "$work/table"
-grep -qE '^\| T5 long \|.*GREEN' "$work/table"
+grep -qE '^\| T3 \|.*GREEN.*[Ss]afety waits: 0.*\| 1 \|' "$work/table"
+grep -qE '^\| T4 \|.*GREEN.*\| 1 \|' "$work/table"
+grep -qE '^\| T6 \|.*RED.*player kill.*5 K.*\| 1 \|' "$work/table"
+grep -qE '^\| T6 \|.*sound restart.*GREEN.*device reset.*GREEN' "$work/table"
+if grep -q 'T5 long' "$work/table"; then
+    echo 'FAIL: long case is part of the default gate'
+    exit 1
+fi
 if grep -q 'guard:' "$work/table"; then
     echo 'FAIL: raw guest output in the table'
     exit 1
 fi
 rm -- "$work/tests/target/t7.sh"
 status=0
-VSND_VM=stage2-fixture bash "$work/scripts/gate.sh" > "$work/table" || status=$?
+KILL_RESULT=PASS VSND_VM=stage2-fixture bash "$work/scripts/gate.sh" > "$work/table" || status=$?
 [[ $status == 1 ]]
-grep -qF '| T7 | Speech check | RED (not built) |' "$work/table"
-echo 'PASS: gate names each guest, records pending work and runs the long case last'
+grep -qF '| T7 | Speech check | RED (not built) | 1 |' "$work/table"
+
+cat > "$work/bin/powershell.exe" <<'SH'
+#!/usr/bin/env bash
+[[ $* == '-NoProfile -File D:\Projects\qnx-hackathon\tools\is-gaming.ps1' ]] || exit 3
+exit "${GAMING_STATUS:?}"
+SH
+chmod +x "$work/bin/powershell.exe"
+cp tests/target/t5.sh "$work/tests/target/t5.sh"
+for status_and_exit in 0:2 1:77 2:1; do
+    status=0
+    GAMING_STATUS=${status_and_exit%:*} bash "$work/tests/target/t5.sh" --long invalid/guest \
+        >"$work/long" 2>&1 || status=$?
+    if [[ $status != "${status_and_exit#*:}" ]]; then
+        echo "FAIL: wrong exit from the long case with gaming check $status_and_exit"
+        cat "$work/long"
+        exit 1
+    fi
+done
+echo 'PASS: gate runs capture, mixer and short formats, counts guests and reports recovery results'
+echo 'PASS: explicit long case checks whether the PC is free before reserving a guest'

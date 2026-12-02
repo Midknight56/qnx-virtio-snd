@@ -1,0 +1,21 @@
+Host checks
+PASS: gate runs capture, mixer and short formats, counts guests and reports recovery results
+PASS: explicit long case checks whether the PC is free before reserving a guest
+Ran 14 tests
+OK
+
+T3 capture
+Capture safety waits: 0 (limit 30)
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.176783, 0.176783 (expected 0.17 to 0.18)
+PASS silence
+PASS frames: 288000 of 288000 (+0 short, allowed 0 to 0)
+
+T4 mixer
+vsnd-info 0.1 playback device=0 channels=1..2 rates=8000..192000 rate_mask=0x1fef format_mask=0x404 clients=0 slots=64
+vsnd-info 0.1 playback device=0 channels=1..2 rates=8000..192000 rate_mask=0x1fef format_mask=0x404 clients=2 slots=64
+vsnd-info 0.1 playback device=0 channels=1..2 rates=8000..192000 rate_mask=0x1fef format_mask=0x404 clients=0 slots=64
+PASS both tones
+PASS lower volume
+PASS mute

@@ -80,47 +80,76 @@ if [[ ${1:-} == S0 && $# == 1 ]]; then
 fi
 if [[ $# != 0 ]]; then echo "usage: $0 [S0 | before qvm-name]" >&2; exit 2; fi
 red=0
-gate_red() { printf '| %s | %s | RED (%s) |\n' "$1" "$2" "$3"; ((red+=1)); }
+guest_count() {
+    local listing
+    if listing=$(qvm list 2>/dev/null); then
+        awk '$2 == "active" { count++ } END { print count + 0 }' <<< "$listing"
+    else
+        echo unknown
+    fi
+}
+
+recovery_result() {
+    local output=$1 action=$2
+    if grep -Fxq "PASS: $action" <<< "$output"; then
+        printf GREEN
+    elif grep -Fxq "FAIL: $action" <<< "$output"; then
+        printf RED
+    else
+        printf 'not reached'
+    fi
+}
+
+gate_row() {
+    printf '| %s | %s | %s | %s |\n' "$1" "$2" "$3" "$4"
+}
+
 gate_case() {
     local test=$1 checks=$2
     shift 2
-    local color status
-    if "$@" >/dev/null 2>&1; then
-        color=GREEN
+    local result status output detail guests kill
+    guests=$(guest_count)
+    if output=$("$@" 2>&1); then
+        result=GREEN
     else
         status=$?
-        if [[ $test == 'T5 long' && $status == 77 ]]; then
-            gate_red "$test" "$checks" 'skipped while gaming'
-        else
-            gate_red "$test" "$checks" "exit $status"
-        fi
-        return
+        result="RED (exit $status)"
+        ((red+=1))
     fi
-    printf '| %s | %s | %s |\n' "$test" "$checks" "$color"
+    case "$test" in
+        S0)
+            detail=$(grep -Ex 'vsnd: jacks=[0-9]+ streams=[0-9]+ chmaps=[0-9]+' <<< "$output")
+            if [[ -n $detail ]]; then result="$result ($detail)"; fi
+            ;;
+        T3)
+            detail=$(grep -Ex 'Capture safety waits: [0-9]+ \(limit 30\)' <<< "$output")
+            if [[ -n $detail ]]; then result="$result. $detail"; fi
+            ;;
+        T5)
+            detail=$(grep -Ex 'PASS: all 32 format cases|FAIL: [0-9]+ of 32 format cases|PASS: 1000 open, play, stop and close cycles|FAIL: playback cycle [0-9]+' <<< "$output" | paste -sd '/' -)
+            if [[ -n $detail ]]; then result="$result. $detail"; fi
+            ;;
+        T6)
+            kill=$(recovery_result "$output" kill_player)
+            if [[ $kill == RED ]]; then kill='RED until 5 K merges'; fi
+            result="$result. player kill $kill, sound restart $(recovery_result "$output" restart_sound), device reset $(recovery_result "$output" reset_device)"
+            ;;
+    esac
+    gate_row "$test" "$checks" "$result" "$guests"
 }
-echo '| Test | Checks | Result |'
-echo '| --- | --- | --- |'
-if result=$(skeleton); then
-    printf '| S0 | Fresh boot and counts | GREEN (%s) |\n' "$(tail -1 <<< "$result")"
-else
-    printf '| S0 | Fresh boot and counts | RED (%s) |\n' "$(tail -1 <<< "$result")"
-    ((red+=1))
-fi
-if make -s -C tests/host check-proto check-stream >/dev/null 2>&1; then
-    echo '| T1 | Core and fake device | GREEN (proto and stream host suites) |'
-else
-    echo '| T1 | Core and fake device | RED (make -C tests/host check-proto check-stream) |'
-    ((red+=1))
-fi
+echo '| Test | Checks | Result | Active guests at start |'
+echo '| --- | --- | --- | ---: |'
+gate_case S0 'Fresh boot and counts' skeleton
+gate_case T1 'Core and fake device' make -s -C tests/host check-proto check-stream
 gate_case T2 '440 Hz playback' bash tests/target/t2.sh "$name"
-gate_red T3 'Capture' 'card integration pending in 5 J'
-gate_red T4 'Two playback clients' 'mixer pending in 5 F'
+gate_case T3 'Six seconds of 440 Hz capture' bash tests/target/t3.sh "$name"
+gate_case T4 'Two playback clients, volume and mute' bash tests/target/t4.sh "$name"
 gate_case T5 'Format matrix and repeated use' bash tests/target/t5.sh "$name"
 gate_case T6 'Recovery' bash tests/target/t6.sh "$name"
 if [[ -f tests/target/t7.sh ]]; then
     gate_case T7 'Speech check' speech
 else
-    gate_red T7 'Speech check' 'not built'
+    gate_row T7 'Speech check' 'RED (not built)' "$(guest_count)"
+    ((red+=1))
 fi
-gate_case 'T5 long' 'One hour of playback' bash tests/target/t5.sh --long "$name"
 (( red == 0 ))

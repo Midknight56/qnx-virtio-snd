@@ -1,0 +1,15 @@
+FAIL: wrong gate calls
+up stage2-fixture
+down stage2-fixture
+t2.sh stage2-fixture
+t5.sh stage2-fixture
+t6.sh stage2-fixture
+up stage2-fixture
+t7.sh stage2-fixture
+down stage2-fixture
+t5.sh --long stage2-fixture
+tests/target/test_stage2_gate.sh exit 1
+Capture driver and guest recording check pending
+tests/target/t3.sh exit 1
+Mixing and two client playback check pending
+tests/target/t4.sh exit 1
