@@ -57,3 +57,18 @@ scripts/gate.sh
 ```
 
 The host suite includes a red placeholder for each unfinished package. S0 uses a fresh named guest. T1 through T7 cover the core, playback, capture, mixing, stress, recovery and speech.
+
+### Card calls that capture needs (added by the lane lead after 5-E)
+
+`src/qnx/pcm_cap.c` calls two functions that the card (`card.c`) supplies. Both are weak links in `pcm_cap.c`, so
+the driver loads without them and capture returns ENOSYS until the card has them.
+
+```c
+/* The one lock that serializes all transport access. Alive until vsnd_capture_destroy returns. */
+pthread_mutex_t *vsnd_card_transport_mutex(struct vsnd_transport *transport);
+/* Send one PCM control request (SET_PARAMS, PREPARE, START, STOP, RELEASE) and wait for its status. */
+int vsnd_card_pcm_control(struct vsnd_transport *transport, uint32_t stream,
+                          enum vsnd_request code, const struct vsnd_params *params);
+```
+
+Capture holds the lock through each control reply. Playback must use the same lock for its own requests.
