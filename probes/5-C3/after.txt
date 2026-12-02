@@ -1,0 +1,5 @@
+controlC0
+pcmC0D0p
+pcmPreferredp
+Playing WAVE '/tmp/check-5-C3.9h2sig' : Signed 16 bit Little Endian, Rate 48000 Hz, Stereo
+PASS: aplay finished on /dev/snd/pcmC0D0p
