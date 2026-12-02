@@ -1,0 +1,14 @@
+test_gate_runs_existing_scripts (__main__.GateTest.test_gate_runs_existing_scripts) ... FAIL
+
+======================================================================
+FAIL: test_gate_runs_existing_scripts (__main__.GateTest.test_gate_runs_existing_scripts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/test_wavcheck.py", line 131, in test_gate_runs_existing_scripts
+    self.assertIn(f"| {color} (ran T{number}) |", row)
+AssertionError: '| GREEN (ran T2) |' not found in '| T2 | 440 Hz playback | RED (not built) |'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.031s
+
+FAILED (failures=1)

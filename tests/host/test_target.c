@@ -1,7 +1,8 @@
 #include "check.h"
+#include <stdlib.h>
 
 int main(void)
 {
-    CHECK(0 && "5-G target pending");
+    CHECK(system("python3 ../target/test_wavcheck.py") == 0);
     return 0;
 }

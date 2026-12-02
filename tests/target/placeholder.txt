@@ -1,0 +1,5 @@
+make: Entering directory '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host'
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_target.c ../../src/core/vsnd_proto.c  -o ../../build/host/test_target
+test_target.c:5: 0 && "5-G target pending"
+make: *** [Makefile:19: check-target] Error 1
+make: Leaving directory '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host'

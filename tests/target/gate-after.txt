@@ -1,0 +1,10 @@
+| Test | Checks | Result |
+| --- | --- | --- |
+| S0 | Fresh boot and counts | GREEN (vsnd: jacks=0 streams=2 chmaps=0) |
+| T1 | Core and fake device | RED (not built) |
+| T2 | 440 Hz playback | RED (Playback driver and guest recording check pending) |
+| T3 | Capture | RED (Capture driver and guest recording check pending) |
+| T4 | Two playback clients | RED (Mixing and two client playback check pending) |
+| T5 | Format matrix and repeated use | RED (Guest format and repeated use checks pending) |
+| T6 | Recovery | RED (Guest recovery checks pending) |
+| T7 | Speech check | RED (not built) |

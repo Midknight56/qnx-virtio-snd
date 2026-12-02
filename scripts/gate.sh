@@ -73,6 +73,23 @@ fi
 if [[ $# != 0 ]]; then echo "usage: $0 [S0 | before qvm-name]" >&2; exit 2; fi
 red=0
 gate_todo() { printf '| %s | %s | RED (not built) |\n' "$1" "$2"; ((red+=1)); }
+gate_target() {
+    local test=$1 checks=$2 script="tests/target/${1,,}.sh"
+    local result color
+    if [[ ! -f $script ]]; then
+        gate_todo "$test" "$checks"
+        return
+    fi
+    if result=$(bash "$script" 2>&1); then
+        color=GREEN
+    else
+        color=RED
+        ((red+=1))
+    fi
+    result=$(tail -1 <<< "$result")
+    result=${result//|/ }
+    printf '| %s | %s | %s (%s) |\n' "$test" "$checks" "$color" "${result:-no output}"
+}
 echo '| Test | Checks | Result |'
 echo '| --- | --- | --- |'
 if result=$(skeleton); then
@@ -81,11 +98,16 @@ else
     printf '| S0 | Fresh boot and counts | RED (%s) |\n' "$(tail -1 <<< "$result")"
     ((red+=1))
 fi
-gate_todo T1 'Core and fake device'
-gate_todo T2 '440 Hz playback'
-gate_todo T3 'Capture'
-gate_todo T4 'Two playback clients'
-gate_todo T5 'Format matrix and repeated use'
-gate_todo T6 'Recovery'
-gate_todo T7 'Speech check'
+if make -s -C tests/host check-proto check-stream >/dev/null 2>&1; then
+    echo '| T1 | Core and fake device | GREEN (proto and stream host suites) |'
+else
+    echo '| T1 | Core and fake device | RED (make -C tests/host check-proto check-stream) |'
+    ((red+=1))
+fi
+gate_target T2 '440 Hz playback'
+gate_target T3 'Capture'
+gate_target T4 'Two playback clients'
+gate_target T5 'Format matrix and repeated use'
+gate_target T6 'Recovery'
+gate_target T7 'Speech check'
 (( red == 0 ))

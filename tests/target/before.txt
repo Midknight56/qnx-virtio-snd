@@ -1,0 +1,153 @@
+make: Entering directory '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host'
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_target.c ../../src/core/vsnd_proto.c  -o ../../build/host/test_target
+test_10_frames_long (__main__.WavcheckTest.test_10_frames_long) ... FAIL
+test_480_frames_short (__main__.WavcheckTest.test_480_frames_short) ... FAIL
+test_481_frames_short (__main__.WavcheckTest.test_481_frames_short) ... FAIL
+test_601_frames_short (__main__.WavcheckTest.test_601_frames_short) ... FAIL
+test_five_millisecond_gap (__main__.WavcheckTest.test_five_millisecond_gap) ... FAIL
+test_generated_s32_tone (__main__.WavcheckTest.test_generated_s32_tone) ... ERROR
+test_good_tone (__main__.WavcheckTest.test_good_tone) ... FAIL
+test_low_level (__main__.WavcheckTest.test_low_level) ... FAIL
+test_right_channel_gap (__main__.WavcheckTest.test_right_channel_gap) ... FAIL
+test_trim_lead_and_tail (__main__.WavcheckTest.test_trim_lead_and_tail) ... FAIL
+test_wrong_frequency (__main__.WavcheckTest.test_wrong_frequency) ... FAIL
+test_wrong_rate (__main__.WavcheckTest.test_wrong_rate) ... FAIL
+
+======================================================================
+ERROR: test_generated_s32_tone (__main__.WavcheckTest.test_generated_s32_tone)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 99, in test_generated_s32_tone
+    subprocess.run(
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/usr/bin/python3', '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/tone.py', '/tmp/tmpvhlz386x/tone.wav', '--rate', '48000', '--channels', '2', '--format', 'S32', '--seconds', '1', '--frequency', '440']' returned non-zero exit status 2.
+
+======================================================================
+FAIL: test_10_frames_long (__main__.WavcheckTest.test_10_frames_long)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 88, in test_10_frames_long
+    self.check("frames")
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 43, in check
+    self.assertEqual(run.returncode, int(failed is not None), run.stderr + run.stdout)
+AssertionError: 2 != 1 : /usr/bin/python3: can't open file '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/wavcheck.py': [Errno 2] No such file or directory
+
+
+======================================================================
+FAIL: test_480_frames_short (__main__.WavcheckTest.test_480_frames_short)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 80, in test_480_frames_short
+    self.check()
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 43, in check
+    self.assertEqual(run.returncode, int(failed is not None), run.stderr + run.stdout)
+AssertionError: 2 != 0 : /usr/bin/python3: can't open file '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/wavcheck.py': [Errno 2] No such file or directory
+
+
+======================================================================
+FAIL: test_481_frames_short (__main__.WavcheckTest.test_481_frames_short)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 84, in test_481_frames_short
+    self.check("frames")
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 43, in check
+    self.assertEqual(run.returncode, int(failed is not None), run.stderr + run.stdout)
+AssertionError: 2 != 1 : /usr/bin/python3: can't open file '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/wavcheck.py': [Errno 2] No such file or directory
+
+
+======================================================================
+FAIL: test_601_frames_short (__main__.WavcheckTest.test_601_frames_short)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 76, in test_601_frames_short
+    self.check("frames")
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 43, in check
+    self.assertEqual(run.returncode, int(failed is not None), run.stderr + run.stdout)
+AssertionError: 2 != 1 : /usr/bin/python3: can't open file '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/wavcheck.py': [Errno 2] No such file or directory
+
+
+======================================================================
+FAIL: test_five_millisecond_gap (__main__.WavcheckTest.test_five_millisecond_gap)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 64, in test_five_millisecond_gap
+    self.check("silence")
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 43, in check
+    self.assertEqual(run.returncode, int(failed is not None), run.stderr + run.stdout)
+AssertionError: 2 != 1 : /usr/bin/python3: can't open file '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/wavcheck.py': [Errno 2] No such file or directory
+
+
+======================================================================
+FAIL: test_good_tone (__main__.WavcheckTest.test_good_tone)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 56, in test_good_tone
+    self.check()
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 43, in check
+    self.assertEqual(run.returncode, int(failed is not None), run.stderr + run.stdout)
+AssertionError: 2 != 0 : /usr/bin/python3: can't open file '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/wavcheck.py': [Errno 2] No such file or directory
+
+
+======================================================================
+FAIL: test_low_level (__main__.WavcheckTest.test_low_level)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 72, in test_low_level
+    self.check("RMS")
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 43, in check
+    self.assertEqual(run.returncode, int(failed is not None), run.stderr + run.stdout)
+AssertionError: 2 != 1 : /usr/bin/python3: can't open file '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/wavcheck.py': [Errno 2] No such file or directory
+
+
+======================================================================
+FAIL: test_right_channel_gap (__main__.WavcheckTest.test_right_channel_gap)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 68, in test_right_channel_gap
+    self.check("silence")
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 43, in check
+    self.assertEqual(run.returncode, int(failed is not None), run.stderr + run.stdout)
+AssertionError: 2 != 1 : /usr/bin/python3: can't open file '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/wavcheck.py': [Errno 2] No such file or directory
+
+
+======================================================================
+FAIL: test_trim_lead_and_tail (__main__.WavcheckTest.test_trim_lead_and_tail)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 96, in test_trim_lead_and_tail
+    self.check(extra=("--lead-ms", "10", "--tail-ms", "10"))
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 43, in check
+    self.assertEqual(run.returncode, int(failed is not None), run.stderr + run.stdout)
+AssertionError: 2 != 0 : /usr/bin/python3: can't open file '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/wavcheck.py': [Errno 2] No such file or directory
+
+
+======================================================================
+FAIL: test_wrong_frequency (__main__.WavcheckTest.test_wrong_frequency)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 60, in test_wrong_frequency
+    self.check("frequency")
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 43, in check
+    self.assertEqual(run.returncode, int(failed is not None), run.stderr + run.stdout)
+AssertionError: 2 != 1 : /usr/bin/python3: can't open file '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/wavcheck.py': [Errno 2] No such file or directory
+
+
+======================================================================
+FAIL: test_wrong_rate (__main__.WavcheckTest.test_wrong_rate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 92, in test_wrong_rate
+    self.check("format")
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host/../target/test_wavcheck.py", line 43, in check
+    self.assertEqual(run.returncode, int(failed is not None), run.stderr + run.stdout)
+AssertionError: 2 != 1 : /usr/bin/python3: can't open file '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/target/wavcheck.py': [Errno 2] No such file or directory
+
+
+----------------------------------------------------------------------
+Ran 12 tests in 0.289s
+
+FAILED (failures=11, errors=1)
+test_target.c:6: system("python3 ../target/test_wavcheck.py") == 0
+make: *** [Makefile:19: check-target] Error 1
+make: Leaving directory '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-5-G/tests/host'
