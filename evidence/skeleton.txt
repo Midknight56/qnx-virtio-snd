@@ -1,0 +1,10 @@
+| Test | Checks | Result |
+| --- | --- | --- |
+| S0 | Fresh boot and counts | GREEN (vsnd: jacks=0 streams=2 chmaps=0) |
+| T1 | Core and fake device | RED (not built) |
+| T2 | 440 Hz playback | RED (not built) |
+| T3 | Capture | RED (not built) |
+| T4 | Two playback clients | RED (not built) |
+| T5 | Format matrix and repeated use | RED (not built) |
+| T6 | Recovery | RED (not built) |
+| T7 | Speech check | RED (not built) |

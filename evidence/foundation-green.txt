@@ -1,0 +1,5 @@
+built build/x86_64/sndrv-ctrl-virtio_snd.so and build/x86_64/vsnd-info
+built build/aarch64le/sndrv-ctrl-virtio_snd.so and build/aarch64le/vsnd-info
+make: Entering directory '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-foundation/tests/host'
+PASS foundation wire contracts
+make: Leaving directory '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-foundation/tests/host'
