@@ -1,0 +1,17 @@
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
++ timeout --kill-after=5s 60s qemu-system-x86_64 -nodefaults -accel kvm -m 512 -display none -monitor none -nic none -serial file:guest.log -no-reboot -kernel /mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-check-5-c2/probes/5-C2/work/kernel/boot/vmlinuz-6.8.0-31-generic -initrd guest.cpio.gz -append 'console=ttyS0 quiet' -audiodev wav,id=snd0,path=out.wav,out.frequency=48000,out.channels=2,out.format=s16 -device virtio-sound-pci,audiodev=snd0
+audio: Could not create a backend for voice `virtio-sound.in'
++ set +x
+GUEST Linux 6.8.0-31-generic
+ 0 [SoundCard      ]: virtio-snd - VirtIO SoundCard
+                      VirtIO SoundCard at pci/0000:00:02.0/virtio0
+Playing WAVE '/tone.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Stereo
+GUEST playback drained
+GUEST init exit: 0
+[    2.842031] reboot: Power down
+WAV: 48000 Hz, 2 channels, 16 bits
+WAV frames: 95922 (-78 from 96000)
+Tone span: 95921 frames (-79 from 96000)
+left: FFT peak 439.45 Hz, RMS 0.258955 of full scale
+right: FFT peak 439.45 Hz, RMS 0.258955 of full scale
+PASS: recorded the expected stereo tone
