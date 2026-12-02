@@ -90,8 +90,15 @@ restart_sound() {
     start_sound io_snd_virtio.conf
 }
 
+latest_sound_init() {
+    qvm sudo "$name" 'slog2info' |
+        awk '/vsnd: jacks=0 streams=2 chmaps=0[[:space:]]*$/ { last = $0 }
+            END { if (last == "") exit 1; print last }'
+}
+
 reset_device() {
-    local status
+    local status before after
+    before=$(latest_sound_init) || { echo 'FAIL: missing initial driver log'; return 1; }
     status=$(python3 tests/target/sound_status.py "$work/monitor") || return 1
     [[ $status == ready ]] || { echo 'FAIL: sound device was not ready'; return 1; }
     # Unmounting the card calls card_dll_destroy, which resets the device.
@@ -99,7 +106,10 @@ reset_device() {
     status=$(python3 tests/target/sound_status.py "$work/monitor") || return 1
     [[ $status == reset ]] || { echo 'FAIL: sound device status did not clear'; return 1; }
     echo 'PASS: observed the sound device reset'
-    restart_sound TERM
+    restart_sound TERM || return 1
+    after=$(latest_sound_init) || { echo 'FAIL: missing driver log after reset'; return 1; }
+    [[ $after != "$before" ]] || { echo 'FAIL: driver did not log a new init after reset'; return 1; }
+    echo 'PASS: guest logged a new vsnd: jacks=0 streams=2 chmaps=0 after reset'
 }
 
 recovery_case() (
