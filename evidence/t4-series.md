@@ -20,8 +20,14 @@ boundary and started again from run 2, taking the lock once per run so other tim
 runs. No run was cut off, so no run is marked NOT-COUNTED. The pass rule, the room rule (8 or fewer guests, 16 GB
 free) and the 20 run count did not change.
 
+A second change came at 12:25 PM, before run 2 started. The series now waits for room outside the lock, takes the lock,
+checks room again at once, and lets the lock go with no run if the room is gone. A room check counts as no room when
+the guest list fails, prints nothing, or takes more than 60 s. No run was cut off by this change.
+
 ## Results
 
 | Run | Start | Active guests | Result |
 | --- | --- | ---: | --- |
 | 1 | 11:53 AM | 7 | PASS ([run-1.txt](t4-series/run-1.txt)) |
+| 2 | 12:55 PM | 3 | FAIL: aplay stopped on an underrun in the first tone ([run-2.txt](t4-series/run-2.txt)) |
+| 3 | 1:46 PM | 2 | PASS ([run-3.txt](t4-series/run-3.txt)) |
