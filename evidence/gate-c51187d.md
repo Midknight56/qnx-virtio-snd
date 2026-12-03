@@ -9,7 +9,7 @@
 | T6 | Recovery | GREEN. player kill GREEN, sound restart GREEN, device reset GREEN | 4 |
 | T7 | Speech check | GREEN | 6 |
 
-Whole gate on a fresh guest, 3 Dec 2026, about 12:50 AM to 1:30 AM, main c51187d (driver with playback counters, 5-Q). Machine label qnx-virtio-snd-g14. Default timing (VSND_STRICT_TIMING not set). The strict timing run is in [gate-strict-quiet.md](gate-strict-quiet.md).
+Whole gate on a fresh guest, 3 Dec 2026, 12:46 AM to 1:07 AM, main c51187d (driver with playback counters, 5-Q). Machine label qnx-virtio-snd-g14. Default timing (VSND_STRICT_TIMING not set). The strict timing run is in [gate-strict-quiet.md](gate-strict-quiet.md).
 
 T5 underrun count from its log:
 cycles=1000 underruns=0 failed_cycles=0

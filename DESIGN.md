@@ -1,76 +1,86 @@
 # Virtio Sound Driver: design
 
-The driver connects the QNX sound manager, `io-snd`, to sound device 25 on the virtual PCI bus. The foundation reads its configuration. The packages below add audio.
+The driver connects the QNX sound service, `io-snd`, to the virtio sound device on the virtual PCI bus. It loads as
+one card DLL (`sndrv-ctrl-virtio_snd.so`) from one config file, `conf/io_snd_virtio.conf`.
 
 ## Layers
 
 | Part | Job |
 | --- | --- |
-| `src/core` | Plain C11. Define the wire records, build requests, check replies and track each stream. Byte fields store the least significant byte first. A Linux test can supply a fake device. |
-| `src/qnx` | Load the card, find the PCI device, negotiate features and read its config. Later packages attach interrupts, set up queues and register streams with the sound manager. |
-| `conf` and `tools` | Select the card and mixer. The status tool will show the device offer and driver state. |
-| `scripts` | Build, boot, load the driver and check the guest log. QEMU sends sound to a file. |
+| `src/core` | Plain C11. The wire records, request builders, reply checks and the state of each stream. A Linux host test drives it with a fake device. |
+| `src/qnx/transport_hyp.c` | Finds the PCI device, negotiates features, sets up the four queues and attaches the interrupt. |
+| `src/qnx/card.c` | The card: control requests, stream registration, reset and unload. |
+| `src/qnx/pcm_play.c`, `pcm_cap.c` | Playback and capture streams. |
+| `src/qnx/mixer.c` | Volume and mute for the software mixer. |
+| `tools/vsnd-info.c` | Status tool: the device offer, the card state, clients and playback counters. |
+| `scripts`, `tests` | Build, deploy to a guest, the gate and its tests. |
 
-## Discovery and messages
+## Discovery and queues
 
-The driver asks for thread I/O level 1. It uses `libhypS.a` and `libpci` to find the modern PCI device. It requests only the version 1 bit and checks the negotiated result. One consistent read yields the jack, stream and channel map counts. Zero jacks and zero maps are valid. The foundation stops here. It does not set DRIVER_OK before the queues exist.
+The driver asks for thread I/O privilege, then uses `libhyp` and `libpci` to find the modern PCI device. It accepts
+only the version 1 feature bit and checks the result. One consistent config read gives the jack, stream and channel
+map counts. The four queues carry control requests, device events, playback and capture, in that order. Each control
+reply starts with a status. A sample transfer ends with a status and a latency. [Virtio sound specification, section 5.14](https://docs.oasis-open.org/virtio/virtio/v1.2/cs01/virtio-v1.2-cs01.html)
 
-The transport interface hides the PCI library. If another platform needs a different PCI transport, the core can keep the same messages. The four queues carry control requests, device events, playback and capture, in that order. Each control reply begins with a status. A sample transfer ends with status and latency. A transfer header holds just the stream ID. [Virtio sound specification, section 5.14](https://docs.oasis-open.org/virtio/virtio/v1.2/cs01/virtio-v1.2-cs01.html)
+## Interrupts and threads
+
+The device interrupt is attached with `InterruptAttachEvent` and delivered as a pulse with priority inheritance to a
+private channel. One interrupt thread receives the pulse, reads the device status and wakes the stream that has
+returned buffers. The playback worker waits on that wake and also rechecks every 1 ms while running, because a shared
+interrupt can miss a wake. The capture pump is woken the same way. Control requests wait for their reply with a
+deadline and return `ETIMEDOUT` or `EPROTO` on failure.
 
 ## Playback and capture
 
-1. Query the device for each stream. Offer only its supported signed 16 or 32 bit little endian samples, one or two channels and listed rates from 8000 through 192000 Hz.
-2. Allocate the sample ring from the sound manager's DMA pool [memory the device can reach]. Use the physical address from the sample buffer. Send whole frames. The ring must contain a whole number of equal periods.
-3. Set parameters and prepare. Submit a period with its stream ID and status buffer. Start the stream. The device reads playback data directly. For capture it writes the samples and the status. The driver must validate the returned byte count.
-4. On a normal completion, advance the position modulo the ring size, call `dma_interrupt()` and refill. Use one pending period per stream for the initial pump. The reviewed QEMU code reports completions on the used queue. It sends no period events. Never count both an event and a returned buffer for the same period.
-5. On stop, cease submitting. Send stop and release. Reclaim returned buffers without reporting playback or capture progress. A late completion carries its old ticket and cannot move the new stream position.
+1. Query each stream and offer only what the device lists: signed 16 or 32 bit little endian samples, one or two
+   channels and the listed rates.
+2. Allocate the sample ring from the sound service's DMA pool (`below4G`, 500 KiB). The ring holds a whole number of
+   equal periods and at least 3 of them.
+3. Set parameters, prepare, then start. Playback keeps up to 2 periods in flight and queues a period only after the
+   application has filled it, so a stream end never plays stale data. A spare ring slot keeps the device and the
+   application apart.
+4. On each returned buffer, advance the position modulo the ring, call `dma_interrupt()` and queue the next filled
+   period. Capture validates the returned byte count before it reports progress.
+5. On stop, stop queueing, send stop and release, and take back returned buffers without moving the stream position.
+   A late completion carries its old ticket and cannot move a new stream.
 
-## Mixer and reset
+Channel maps for mono and stereo are registered, so direct S16 and mono work with the software mixer turned off.
 
-Use the sound manager's software mixer with a 16 ms setting. Package 5 F adds volume and mute if its guest test requires a control. The sample pool uses `below4G`. The config requests 500 KiB. Recheck pool capacity when both streams exist.
+## Mixer
 
-On a reset request, stop both pumps. Quiesce callbacks, reset the device and reclaim its pending buffers before freeing memory. Negotiate again, rebuild the queues and query the streams before accepting a new transfer. The recovery test opens the card again in the same sound manager process.
+The default config uses the sound service's software mixer with a 16 ms setting, so two programs can play at once.
+`src/qnx/mixer.c` adds volume and mute. With the mixer off, `io-snd` hands the driver 48000 Hz for 8000, 16000 and
+32000 Hz input and 44100 Hz for 11025 and 22050 Hz input.
 
-## Card registration
+## Reset and unload
 
-Package 5 D owns the card and both registration calls from it. Package 5 E defines the capture call. Package 5 F defines the mixer call. Each returns zero or a positive error number. The card passes a validated stream offer and keeps the transport alive until the registration is destroyed. The capture call returns its private state through the last argument. The mixer uses the playback PCM [sample device] that the card has already registered.
+On a device reset or card unload: stop capture while control requests still work, reset the device, then free our own
+memory. `io-snd` owns the registered PCM and frees it. After a reset the driver negotiates again, rebuilds the queues
+and queries the streams before it accepts a new transfer. The recovery test kills a player, restarts the sound service
+and resets the device, and checks playback after each.
 
-```c
-struct vsnd_capture;
-int vsnd_capture_register(struct ado_card *card, struct vsnd_transport *transport,
-                          uint32_t stream_id, const struct vsnd_pcm_info *offer,
-                          struct vsnd_capture **out);
-void vsnd_capture_destroy(struct vsnd_capture *capture);
-int vsnd_mixer_register(struct ado_card *card, struct ado_pcm *playback);
-```
-
-## Build and test
-
-Run in WSL from this checkout. The build reads the headers and libraries from the installed kit. The driver version callback reports the interface version expected by the sound manager. The status tool reports the project's 0.1 version.
-
-```bash
-source ~/qnx800/qnxsdp-env.sh
-scripts/build.sh
-make -C tests/host foundation
-make -C tests/host test
-scripts/gate.sh
-```
-
-The host suite includes a red placeholder for each unfinished package. S0 uses a fresh named guest. T1 through T7 cover the core, playback, capture, mixing, stress, recovery and speech.
-
-### Card calls that capture needs (added by the lane lead after 5-E)
-
-`src/qnx/pcm_cap.c` calls two functions that the card (`card.c`) supplies. Both are weak links in `pcm_cap.c`, so
-the driver loads without them and capture returns ENOSYS until the card has them.
+## Card calls that capture uses
 
 ```c
-/* The one lock that serializes all transport access. Alive until vsnd_capture_destroy returns. */
+/* The one lock that serializes all transport access. */
 pthread_mutex_t *vsnd_card_transport_mutex(struct vsnd_transport *transport);
 /* Send one PCM control request (SET_PARAMS, PREPARE, START, STOP, RELEASE) and wait for its status. */
 int vsnd_card_pcm_control(struct vsnd_transport *transport, uint32_t stream,
                           enum vsnd_request code, const struct vsnd_params *params);
-/* In pcm_cap.c. card_irq calls it on each queue interrupt (weak link in card.c). */
+/* The interrupt thread calls it when the capture queue returns buffers. */
 void vsnd_capture_wake(struct vsnd_capture *capture);
 ```
 
-Capture holds the lock through each control reply. Playback must use the same lock for its own requests.
+Capture holds the transport lock through each control reply. Playback uses the same lock for its own requests.
+
+## Build and test
+
+```bash
+source ~/qnx800/qnxsdp-env.sh
+scripts/build.sh
+make -C tests/host test
+scripts/gate.sh
+```
+
+S0 boots a fresh guest and checks the device counts. T1 to T7 cover the core, playback, capture, mixing, repeated use
+and formats, recovery and speech.
