@@ -13,3 +13,5 @@ Whole gate on a fresh guest, 3 Dec 2026, 12:46 AM to 1:07 AM, main c51187d (driv
 
 T5 underrun count from its log:
 cycles=1000 underruns=0 failed_cycles=0
+
+Total: 8 of 8 rows GREEN; active guests at the start of each row ranged from 0 to 7.

@@ -1,7 +1,7 @@
 # Virtio Sound Driver
 
-A sound driver for QNX 8.0 guests on QEMU. Apps play, record and share sound through the standard QNX sound service.
-<!-- 116 characters -->
+A sound driver for QNX guests on QEMU. Apps play, record and share sound through the standard QNX sound service.
+<!-- 112 characters -->
 
 ## Judging criteria at a glance
 
@@ -31,7 +31,7 @@ One test script starts a fresh guest, then checks startup, playback, recording, 
 
 ## Challenges
 
-Playback could hang when the driver queued periods the app had not filled yet. The fix queues only filled periods and keeps a spare slot in the ring. The hang went from 3 in 12 runs to 0 in 24. [Hang results](../../evidence/5-O.md)
+Playback could hang when the driver queued periods the app had not filled yet. The fix queues only filled periods and keeps a spare slot in the ring. The hang went from 3 in 12 takes to 0 in 12, in each of two batches. [Hang results](../../evidence/5-O.md)
 
 Unloading the card first stopped in the capture cleanup, so the device never reset. Splitting the cleanup into stop, reset and free fixed it. [Recovery results](../../evidence/5-N.md)
 
