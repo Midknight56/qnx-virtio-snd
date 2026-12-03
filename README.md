@@ -2,9 +2,9 @@
 
 ## Judging criteria at a glance
 
-**Technological Implementation**. The driver plays and records audio and lets apps share playback. All 8 gate rows were GREEN in a run that started from a fresh boot, with 0 underruns in 1000 playback cycles while up to 7 guests ran. Check it: [Driver](src/qnx/card.c) · [Full test run](evidence/gate-c51187d.md)
+**Technological Implementation**. The driver plays and records audio and lets apps share playback. All 11 gate rows were GREEN in a run that started from a fresh boot, with 0 underruns in 1000 playback cycles while 3 guests ran. Check it: [Driver](src/qnx/card.c) · [Full test run](evidence/gate-1a2f4a0.md)
 
-**Design**. It loads as one QNX sound card with one config file, and standard players and recorders use it unchanged. Two programs can play at once with volume and mute, and the card recovers when a player is killed, the sound service restarts or the device resets. All three recovery steps passed on a fresh boot. Check it: [Config](conf/io_snd_virtio.conf) · [Recovery results](evidence/5-N.md) · [Full test run](evidence/gate-c51187d.md)
+**Design**. It loads as one QNX sound card with one config file, and standard players and recorders use it unchanged. Two programs can play at once with volume and mute, and the card recovers when a player is killed, the sound service restarts or the device resets. All three recovery steps passed on a fresh boot. Check it: [Config](conf/io_snd_virtio.conf) · [Recovery results](evidence/5-N.md) · [Full test run](evidence/gate-1a2f4a0.md)
 
 **Potential Impact**. The user is a car or industrial software team that builds QNX software before its hardware is ready. QNX itself tells teams to "decouple software under development from the embedded system target hardware", and the SDP quick start guest runs in QEMU. It is a QNX 8.0 driver for the virtio sound device, the sound device made for virtual machines that hypervisor and QEMU guests use. It needs no emulated sound chip or codec, and it belongs to the same virtio family as the network, disk and random number devices the quick start guest already uses. With this driver, chimes, warnings and voice prompts can be played and recorded in that guest. The format test passed all 64 recordings and 1000 open, play and close cycles. Check it: [Source quote](evidence/problem-size.md) · [Format test](tests/target/t5.sh) · [Format results](evidence/5-O4.md). In the emulator on a shared desktop PC, the first audio block reached the device within 20 ms for 499 of 500 quiet warnings and 500 of 500 loaded warnings ([Chime deadline results](evidence/chime-deadline.md)).
 
@@ -34,7 +34,7 @@ The gate starts and stops its own guests. It runs without a window and routes au
 
 ## Check it
 
-- The full run covers startup, playback, recording, mixing, repeated use, recovery and speech. [Full test run](evidence/gate-c51187d.md)
+- The full run covers startup, playback, recording, mixing, repeated use, recovery, speech, warning chimes and prepare after drain. Two playback clients passed in 16 of 18 runs on this commit; both misses came with 9 or more guests running. [Full test run](evidence/gate-1a2f4a0.md)
 - The recovery test stops a player, restarts the sound service and checks that a device reset happened. [Recovery results](evidence/5-N.md)
 - The repeat and format checks verify the recorded audio. [Repeat results](evidence/5-O.md) · [Format results](evidence/5-O4.md)
 - The speech results include source links for the recordings. [Speech results](evidence/t7-speech.md)
