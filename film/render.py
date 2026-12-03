@@ -73,7 +73,7 @@ class Terminal:
         image = Image.new("RGB", SIZE, BACKGROUND)
         draw = ImageDraw.Draw(image)
         draw.rectangle((23, 59, 1896, 957), fill=PANEL)
-        draw.text((43, 21), "Virtio Sound", fill=GREEN, font=font("Sans-Bold", 25))
+        draw.text((43, 21), "Virtio Sound Driver", fill=GREEN, font=font("Sans-Bold", 25))
         for row, line in enumerate(lines):
             draw.text((43, 70 + row * 35), line, fill=TEXT, font=font("SansMono", 32))
         draw.text((43, 977), caption, fill=SUBTLE, font=font("Sans", 27))
@@ -120,7 +120,7 @@ def terminal_frames(events, times, caption):
 def gate_frame(rows):
     image = Image.new("RGB", SIZE, BACKGROUND)
     draw = ImageDraw.Draw(image)
-    draw.text((94, 100), "Virtio Sound", fill=GREEN, font=font("Sans-Bold", 30))
+    draw.text((94, 100), "Virtio Sound Driver", fill=GREEN, font=font("Sans-Bold", 30))
     draw.text((91, 168), "Every test is green", fill=TEXT, font=font("Sans-Bold", 66))
     draw.rounded_rectangle((96, 312, 1824, 944), radius=20, fill=PANEL)
     columns = (135, 320, 1534)
