@@ -16,16 +16,20 @@ chime seatbelt
 | `warn` | 1100 Hz for 160 ms, a 100 ms gap, 660 Hz for 200 ms |
 | `seatbelt` | Four 550 Hz tones of 200 ms each, with 120 ms gaps |
 
-The playback thread uses `SCHED_FIFO` at priority 40. A new request wakes
-the thread, which drops the older chime's queued samples and starts the new
-pattern. The request reply means the service accepted the request. Multiple
-requests can arrive before playback wakes. In that case only the newest starts.
+The playback thread uses `SCHED_FIFO` at priority 40. It keeps the stream
+prepared and writes silence between chimes. Each block holds 240 frames,
+or 5 ms at 48 kHz. The thread writes at most three blocks ahead of the
+device. A new request replaces the previous tone at the next block the
+service writes. The request reply means the service accepted the request.
+If several requests arrive before the thread can write a new block, only
+the newest starts.
 
 The service log is `/var/log/chimed.log`. Each event includes a request
 number, pattern, and `CLOCK_MONOTONIC` reading in nanoseconds. `arrived`
-marks receipt. `written` marks the first full period sent. `played` marks
-the first observation that the device's reported queue has advanced by a
-period. `finished` marks the end of playback. `superseded` marks an older
+marks receipt. `written` marks the first full block written to the stream.
+`first_queued` and `first_return` mark the service's first observation of
+the device queueing and returning that block. `played` marks the first block
+played. `finished` marks the end of playback. `superseded` marks an older
 request the service replaced. `stopped` marks playback that ended early.
 
 Native clients can send the fixed size `struct chime_message` in

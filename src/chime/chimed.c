@@ -20,8 +20,8 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { CHANNELS = 2, PERIOD = 960, BUFFER = PERIOD * 8, PRIORITY = 40,
-       TAIL = PERIOD * 5, POLL_NS = 2000000, SECOND_NS = 1000000000 };
+enum { CHANNELS = 2, PERIOD = 240, WRITE_AHEAD = PERIOD * 3, BUFFER = PERIOD * 4, PRIORITY = 40,
+       POLL_NS = 1000000, SECOND_NS = 1000000000 };
 
 struct request {
     enum chime_id id;
@@ -33,6 +33,18 @@ struct play_counters {
     _Atomic uint64_t sequence;
     _Atomic uint64_t submitted, ok, errors, dma, prepares, bytes;
     _Atomic uint64_t rate, period_bytes, period_frames, buffer_frames;
+};
+
+struct playback {
+    uint64_t written;
+    uint64_t submitted, returned, errors, prepare;
+    int tracked;
+};
+
+struct playing_chime {
+    struct request request;
+    uint64_t first_frame, end_frame;
+    int queued, played;
 };
 
 static pthread_mutex_t lock;
@@ -175,31 +187,31 @@ static void open_playback(void)
     require_alsa(snd_pcm_hw_params_set_buffer_size(pcm, hw, BUFFER), "set buffer size");
     require_alsa(snd_pcm_hw_params(pcm, hw), "apply playback format");
     require_alsa(snd_pcm_sw_params_current(pcm, sw), "read playback settings");
-    require_alsa(snd_pcm_sw_params_set_start_threshold(pcm, sw, BUFFER), "set start threshold");
+    require_alsa(snd_pcm_sw_params_set_start_threshold(pcm, sw, 2 * PERIOD), "set start threshold");
+    snd_pcm_uframes_t boundary;
+    require_alsa(snd_pcm_sw_params_get_boundary(sw, &boundary), "read playback boundary");
+    require_alsa(snd_pcm_sw_params_set_stop_threshold(pcm, sw, boundary), "keep playback running");
     require_alsa(snd_pcm_sw_params(pcm, sw), "apply playback settings");
-    require_alsa(snd_pcm_drop(pcm), "leave playback idle");
+    if (snd_pcm_state(pcm) != SND_PCM_STATE_PREPARED)
+        require_alsa(snd_pcm_prepare(pcm), "prepare playback");
     open_counters();
 }
 
-static struct request next_request(int playing)
+static struct request next_request(void)
 {
     pthread_mutex_lock(&lock);
-    if (!playing) {
-        while (!pending.id)
-            pthread_cond_wait(&changed, &lock);
-    }
     const struct request next = pending;
     pending.id = CHIME_NONE;
     pthread_mutex_unlock(&lock);
     return next;
 }
 
-static void wait_for_work(void)
+static void wait_for_work(unsigned offset)
 {
     const uint64_t until = now_ns() + POLL_NS;
     const struct timespec deadline = { until / SECOND_NS, until % SECOND_NS };
     pthread_mutex_lock(&lock);
-    if (!pending.id)
+    if (!pending.id || offset)
         pthread_cond_timedwait(&changed, &lock, &deadline);
     pthread_mutex_unlock(&lock);
 }
@@ -213,99 +225,116 @@ static void make_period(enum chime_id id, unsigned start, int32_t samples[])
     }
 }
 
+static struct playback playback_position(void)
+{
+    struct playback position = {0};
+    if (counters && counters->rate == CHIME_RATE && counters->period_frames == PERIOD) {
+        position.tracked = 1;
+        position.submitted = counters->submitted;
+        position.returned = counters->ok;
+        position.errors = counters->errors;
+        position.prepare = counters->prepares;
+    }
+    return position;
+}
+
+static void observe(const struct playback *stream, struct playing_chime *active,
+                    snd_pcm_status_t *status)
+{
+    if (!active->request.id || stream->written < active->first_frame + PERIOD)
+        return;
+
+    uint64_t advanced;
+    const uint64_t first_period = active->first_frame / PERIOD + 1;
+    const int tracked = stream->tracked && counters->prepares == stream->prepare;
+    /* Both the application and the driver start with period one after prepare. */
+    if (tracked && !active->queued && counters->submitted - stream->submitted >= first_period) {
+        record(active->request, "first_queued", now_ns());
+        active->queued = 1;
+    }
+    if (tracked && counters->errors == stream->errors) {
+        advanced = (counters->ok - stream->returned) * PERIOD;
+    } else {
+        if (snd_pcm_status(pcm, status) < 0 || snd_pcm_status_get_state(status) != SND_PCM_STATE_RUNNING)
+            return;
+        const snd_pcm_sframes_t delay = snd_pcm_status_get_delay(status);
+        if (delay < 0 || (uint64_t)delay > stream->written)
+            return;
+        advanced = stream->written - delay;
+    }
+
+    if (!active->played && advanced >= active->first_frame + PERIOD) {
+        const uint64_t observed = now_ns();
+        if (tracked && active->queued && counters->errors == stream->errors)
+            record(active->request, "first_return", observed);
+        record(active->request, "played", observed);
+        active->played = 1;
+    }
+    if (advanced >= active->end_frame) {
+        record(active->request, "finished", now_ns());
+        active->request.id = CHIME_NONE;
+    }
+}
+
+static int has_room(const struct playback *stream)
+{
+    if (!stream->tracked || counters->prepares != stream->prepare)
+        return 1;
+    const uint64_t completed = counters->ok - stream->returned + counters->errors - stream->errors;
+    return stream->written < completed * PERIOD + WRITE_AHEAD;
+}
+
 static void *play(void *unused)
 {
     (void)unused;
-    struct request active = {0};
-    unsigned sent = 0, total = 0;
-    int played = 0;
-    uint64_t submitted = 0, returned = 0, errors = 0, prepare = 0;
-    int track = 0, queued = 0;
+    struct playback stream = playback_position();
+    struct playing_chime active = {0};
     int32_t samples[PERIOD * CHANNELS];
     snd_pcm_status_t *status;
     snd_pcm_status_alloca(&status);
     for (;;) {
-        if (active.id && track && !queued &&
-            counters->submitted > submitted && counters->prepares == prepare) {
-            record(active, "first_queued", now_ns());
-            queued = 1;
+        const unsigned offset = stream.written % PERIOD;
+        observe(&stream, &active, status);
+        if (!has_room(&stream)) {
+            wait_for_work(1);
+            continue;
         }
-        const struct request next = next_request(active.id);
-        if (next.id) {
-            if (active.id) {
-                require_alsa(snd_pcm_drop(pcm), "discard old chime");
-                record(active, "superseded", now_ns());
+        if (!offset) {
+            const struct request next = next_request();
+            if (next.id) {
+                if (active.request.id)
+                    record(active.request, "superseded", now_ns());
+                active = (struct playing_chime){
+                    .request = next,
+                    .first_frame = stream.written,
+                    .end_frame = stream.written + chime_frames(next.id)
+                };
             }
-            require_alsa(snd_pcm_prepare(pcm), "prepare chime");
-            active = next;
-            sent = 0;
-            played = 0;
-            queued = 0;
-            track = counters && counters->rate == CHIME_RATE && counters->period_frames == PERIOD;
-            if (track) {
-                /* Prepare reclaims the previous stream and resets the playback position. */
-                submitted = counters->submitted;
-                returned = counters->ok;
-                errors = counters->errors;
-                prepare = counters->prepares;
-            }
-            const unsigned frames = chime_frames(active.id);
-            total = (frames + PERIOD - 1) / PERIOD * PERIOD + TAIL;
+            const int audible = active.request.id && stream.written < active.end_frame;
+            make_period(audible ? active.request.id : CHIME_NONE,
+                        audible ? stream.written - active.first_frame : 0, samples);
         }
-
-        if (sent >= PERIOD && (!played || sent == total)) {
-            const int rc = snd_pcm_status(pcm, status);
-            if (rc == 0) {
-                const snd_pcm_state_t state = snd_pcm_status_get_state(status);
-                const int64_t advanced = (int64_t)sent - snd_pcm_status_get_delay(status);
-                if (!played && state == SND_PCM_STATE_RUNNING && advanced >= PERIOD) {
-                    const uint64_t observed = now_ns();
-                    if (track && queued && counters->ok > returned && counters->errors == errors &&
-                        counters->prepares == prepare)
-                        record(active, "first_return", observed);
-                    record(active, "played", observed);
-                    played = 1;
-                }
-                /* Let some of the silent tail play before dropping the remainder. */
-                if (sent == total && (state == SND_PCM_STATE_XRUN ||
-                                      (state == SND_PCM_STATE_RUNNING &&
-                                       advanced >= total - 2 * PERIOD))) {
-                    require_alsa(snd_pcm_drop(pcm), "idle playback");
-                    record(active, "finished", now_ns());
-                    active.id = CHIME_NONE;
-                    continue;
-                }
-            } else if (rc != -EINTR && rc != -EAGAIN) {
-                fprintf(stderr, "playback state for %s: %s\n",
-                        chime_name(active.id), snd_strerror(rc));
-                require_alsa(snd_pcm_drop(pcm), "idle playback");
-                record(active, "stopped", now_ns());
-                active.id = CHIME_NONE;
-                continue;
-            }
+        const snd_pcm_sframes_t n = snd_pcm_writei(pcm, samples + offset * CHANNELS,
+                                                   PERIOD - offset);
+        if (n > 0) {
+            stream.written += n;
+            if (active.request.id && stream.written == active.first_frame + PERIOD)
+                record(active.request, "written", now_ns());
+            continue;
         }
-        if (sent < total) {
-            const unsigned offset = sent % PERIOD;
-            if (!offset)
-                make_period(active.id, sent, samples);
-            const snd_pcm_sframes_t n = snd_pcm_writei(pcm, samples + offset * CHANNELS,
-                                                       PERIOD - offset);
-            if (n > 0) {
-                if (sent < PERIOD && sent + n >= PERIOD)
-                    record(active, "written", now_ns());
-                sent += n;
-                continue;
+        if (n == -EPIPE) {
+            if (active.request.id) {
+                record(active.request, "stopped", now_ns());
+                active.request.id = CHIME_NONE;
             }
-            if (n != 0 && n != -EAGAIN && n != -EINTR) {
-                fprintf(stderr, "playback write for %s at frame %u: %s\n",
-                        chime_name(active.id), sent, snd_strerror(n));
-                require_alsa(snd_pcm_drop(pcm), "idle playback");
-                record(active, "stopped", now_ns());
-                active.id = CHIME_NONE;
-                continue;
-            }
+            require_alsa(snd_pcm_prepare(pcm), "recover playback");
+            stream = playback_position();
+            fputs("playback recovered\n", stdout);
+            continue;
         }
-        wait_for_work();
+        if (n != -EAGAIN && n != -EINTR)
+            require_alsa(n, "write playback");
+        wait_for_work(offset);
     }
     return NULL;
 }
