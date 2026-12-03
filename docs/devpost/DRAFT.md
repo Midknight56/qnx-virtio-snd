@@ -54,7 +54,7 @@ We would test the driver on another virtio host and add jack and channel map rep
 
 ## Codelab
 
-Sound for QNX in QEMU in 10 minutes: https://github.com/Midknight56/qnx-virtio-snd/blob/main/codelab/sound-for-qnx-in-qemu-in-10-minutes/sound-for-qnx-in-qemu-in-10-minutes.md ([same file in this repo](../../codelab/sound-for-qnx-in-qemu-in-10-minutes/sound-for-qnx-in-qemu-in-10-minutes.md))
+Sound for QNX in QEMU in 10 minutes [`codelab/sound-for-qnx-in-qemu-in-10-minutes/sound-for-qnx-in-qemu-in-10-minutes.md`](../../codelab/sound-for-qnx-in-qemu-in-10-minutes/sound-for-qnx-in-qemu-in-10-minutes.md)
 
 ## Video guide
 
