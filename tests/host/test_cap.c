@@ -64,7 +64,7 @@ enum {
     SNDRV_PCM_INFO_MMAP = 4, SNDRV_PCM_INFO_MMAP_VALID = 8,
 };
 
-static sem_t pump_waiting, period_done;
+static sem_t pump_waiting, period_done, playback_woken;
 static struct timespec pump_deadline;
 static bool manager_tearing_down;
 
@@ -153,8 +153,15 @@ static void log_message(const char *format, ...)
     (void)format;
 }
 
+int control_poll_sleep(const struct timespec *duration, struct timespec *remaining);
+int control_interrupt_wait(pthread_cond_t *cond, pthread_mutex_t *lock,
+                           clockid_t clock, const struct timespec *deadline);
 #define VSND_CARD_HOST_TEST
+#define nanosleep control_poll_sleep
+#define pthread_cond_clockwait control_interrupt_wait
 #include "../../src/qnx/card.c"
+#undef pthread_cond_clockwait
+#undef nanosleep
 #define clock_gettime capture_clock_gettime
 #define pthread_cond_timedwait capture_timedwait
 #pragma GCC diagnostic push
@@ -174,6 +181,8 @@ struct vsnd_transport {
     void *control_cookie;
     uint32_t control_written;
     unsigned control_calls, acked;
+    unsigned control_polls, control_waits;
+    bool delay_control, control_ready, drop_control, short_control;
     bool reject_stop, playback_quiet, reset, closed, capture_records_freed;
     vsnd_irq_fn irq;
     void *irq_context;
@@ -233,7 +242,7 @@ int vsnd_add(struct vsnd_transport *transport, enum vsnd_queue queue,
             }
         }
         transport->control_cookie = cookie;
-        transport->control_written = segments[1].bytes;
+        transport->control_written = transport->short_control ? 0 : segments[1].bytes;
         return 0;
     }
     CHECK(queue == VSND_RXQ);
@@ -250,6 +259,9 @@ int vsnd_used(struct vsnd_transport *transport, enum vsnd_queue queue,
 {
     if (queue == VSND_CONTROLQ) {
         REQUIRE(transport->control_cookie);
+        if (transport->delay_control && !transport->control_ready)
+            return EAGAIN;
+        transport->control_ready = false;
         *cookie = transport->control_cookie;
         *written = transport->control_written;
         transport->control_cookie = NULL;
@@ -266,6 +278,42 @@ int vsnd_used(struct vsnd_transport *transport, enum vsnd_queue queue,
 }
 
 static struct vsnd_transport test_transport;
+
+int control_poll_sleep(const struct timespec *duration, struct timespec *remaining)
+{
+    (void)duration;
+    (void)remaining;
+    ++test_transport.control_polls;
+    test_transport.control_ready = true;
+    return 0;
+}
+
+static void *deliver_control_interrupt(void *arg)
+{
+    pthread_mutex_t *lock = arg;
+    REQUIRE(pthread_mutex_lock(lock) == 0);
+    test_transport.control_ready = true;
+    REQUIRE(pthread_mutex_unlock(lock) == 0);
+    test_transport.irq(test_transport.irq_context, 1);
+    return NULL;
+}
+
+int control_interrupt_wait(pthread_cond_t *cond, pthread_mutex_t *lock,
+                           clockid_t clock, const struct timespec *deadline)
+{
+    REQUIRE(clock == CLOCK_MONOTONIC);
+    ++test_transport.control_waits;
+    if (test_transport.drop_control)
+        return pthread_cond_clockwait(cond, lock, clock, deadline);
+    pthread_t irq;
+    REQUIRE(pthread_create(&irq, NULL, deliver_control_interrupt, lock) == 0);
+    const int error = pthread_cond_clockwait(cond, lock, clock, deadline);
+    REQUIRE(pthread_mutex_unlock(lock) == 0);
+    REQUIRE(pthread_join(irq, NULL) == 0);
+    REQUIRE(pthread_mutex_lock(lock) == 0);
+    REQUIRE(error == 0);
+    return error;
+}
 
 int vsnd_find(unsigned instance, struct vsnd_transport **out)
 {
@@ -366,7 +414,13 @@ int vsnd_play_register(HW_CONTEXT_T *hw, ado_card_t *card, struct vsnd_transport
     return 0;
 }
 
-void vsnd_play_wake(struct pcm_subchn_context *play) { ++play->wakes; }
+void vsnd_play_wake(struct pcm_subchn_context *play)
+{
+    REQUIRE(pthread_mutex_lock(play->lock) == 0);
+    ++play->wakes;
+    REQUIRE(pthread_mutex_unlock(play->lock) == 0);
+    REQUIRE(sem_post(&playback_woken) == 0);
+}
 void vsnd_play_quiesce(struct pcm_subchn_context *play)
 {
     REQUIRE(play == &test_playback && !test_transport.irq);
@@ -389,16 +443,22 @@ static int wait_for(sem_t *sem)
 
 static int check_card_capture(bool reject_stop)
 {
-    test_transport = (struct vsnd_transport){ .reject_stop = reject_stop };
+    test_transport = (struct vsnd_transport){ .reject_stop = reject_stop, .delay_control = true };
     test_playback.wakes = 0;
     CHECK(sem_init(&pump_waiting, 0, 0) == 0);
     CHECK(sem_init(&period_done, 0, 0) == 0);
+    CHECK(sem_init(&playback_woken, 0, 0) == 0);
     ado_card_t card = {0};
     HW_CONTEXT_T *hw;
     const int initialized = card_dll_init(&hw, &card);
     if (initialized)
         fprintf(stderr, "Card registration returned %s\n", strerror(errno));
     CHECK(initialized == 0);
+    CHECK(test_transport.control_polls == 0);
+    CHECK(test_transport.control_waits == 2 && test_transport.acked == 1);
+    puts("PASS: card setup receives delayed control replies by interrupt");
+    test_transport.delay_control = false;
+    test_transport.acked = 0;
     struct vsnd_capture *cap = hw->capture;
     CHECK(cap && cap->transport_lock == test_playback.lock && cap->transport_lock == &hw->lock);
 
@@ -427,24 +487,54 @@ static int check_card_capture(bool reject_stop)
     CHECK(test_transport.acked == 2 && test_playback.wakes == 0);
     CHECK(sem_trywait(&period_done) == -1 && errno == EAGAIN);
     test_transport.irq(test_transport.irq_context, 1);
+    CHECK(wait_for(&playback_woken) == 0);
     CHECK(test_transport.acked == 3 && test_playback.wakes == 1);
     CHECK(wait_for(&period_done) == 0);
     CHECK(callbacks.position(hw, channel, &params, NULL) == PERIOD);
+
+    REQUIRE(pthread_mutex_lock(&cap->lock) == 0);
+    REQUIRE(pthread_mutex_lock(&hw->lock) == 0);
+    test_transport.delay_control = true;
+    test_transport.irq(test_transport.irq_context, 1);
+    struct vsnd_pcm_info offer;
+    const int queried = query_offer(hw, STREAM_ID, &offer);
+    test_transport.delay_control = false;
+    REQUIRE(pthread_mutex_unlock(&hw->lock) == 0);
+    REQUIRE(pthread_mutex_unlock(&cap->lock) == 0);
+    CHECK(queried == 0 && offer.direction == VSND_INPUT);
+    CHECK(test_transport.control_polls == 0 && test_transport.control_waits == 3);
+    puts("PASS: control reply arrives while the stream locks are held");
 
     if (!reject_stop) {
         CHECK(callbacks.trigger(hw, channel, ADO_PCM_TRIGGER_STOP_DROP) == 0);
         CHECK(callbacks.release(hw, channel) == 0);
         CHECK(!card.capture->buffer_live);
         CHECK(test_transport.control_calls == 5);
+
+        REQUIRE(pthread_mutex_lock(&hw->lock) == 0);
+        test_transport.short_control = true;
+        CHECK(query_offer(hw, STREAM_ID, &offer) == EPROTO);
+        test_transport.short_control = false;
+        test_transport.delay_control = true;
+        test_transport.drop_control = true;
+        CHECK(query_offer(hw, STREAM_ID, &offer) == ETIMEDOUT);
+        CHECK(query_offer(hw, STREAM_ID, &offer) == EIO);
+        REQUIRE(pthread_mutex_unlock(&hw->lock) == 0);
+        puts("PASS: short replies and missing interrupts keep the control error codes");
     }
+    test_transport.delay_control = reject_stop;
     manager_tearing_down = true;
     CHECK(card_dll_destroy(hw) == 0 && !test_transport.irq);
     CHECK(test_transport.reset && test_transport.closed && test_transport.capture_records_freed);
     CHECK(card.capture->buffer_live == reject_stop);
+    CHECK(test_transport.control_polls == (reject_stop ? 1u : 0u));
+    if (reject_stop)
+        puts("PASS: control uses a short poll after interrupt detach");
     manager_tearing_down = false;
     ado_pcm_destroy(card.capture);
     CHECK(sem_destroy(&period_done) == 0);
     CHECK(sem_destroy(&pump_waiting) == 0);
+    CHECK(sem_destroy(&playback_woken) == 0);
     if (reject_stop)
         puts("PASS: card reset and capture cleanup after a rejected stop");
     else

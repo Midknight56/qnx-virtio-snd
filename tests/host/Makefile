@@ -19,6 +19,7 @@ check-%: $(OUT)/test_%
 	@$<
 
 $(OUT)/test_play: ../../src/qnx/pcm_play.c
+$(OUT)/test_cap: ../../src/qnx/card.c ../../src/qnx/pcm_cap.c
 
 $(OUT)/test_%: test_%.c check.h $(CORE) $(FAKE) $(HEADERS) $(wildcard fake_device*.h)
 	@mkdir -p $(OUT)
