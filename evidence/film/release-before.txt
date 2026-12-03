@@ -1,0 +1,13 @@
+FAIL: test_draft_points_to_the_eleven_row_run (test_release.FilmRelease.test_draft_points_to_the_eleven_row_run)
+FAIL: test_final_table_includes_all_eleven_results (test_release.FilmRelease.test_final_table_includes_all_eleven_results)
+FAIL: test_opening_starts_with_the_car_warning (test_release.FilmRelease.test_opening_starts_with_the_car_warning)
+FAIL: test_public_captions_have_no_test_codes (test_release.FilmRelease.test_public_captions_have_no_test_codes)
+FAILED (failures=4)
+
+ERROR: test_one_window_across_the_warning_transition_is_not_a_tone (test_release.FilmRelease.test_one_window_across_the_warning_transition_is_not_a_tone)
+ValueError: Expected 4 chime tones, found 5
+FAILED (errors=1)
+
+FAIL: test_warning_must_sound_during_the_opening_line (test_release.FilmRelease.test_warning_must_sound_during_the_opening_line)
+AssertionError: ValueError not raised
+FAILED (failures=1)

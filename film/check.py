@@ -17,23 +17,37 @@ import tempfile
 
 CHIME_STEM = "07-chime"
 CHIME_DURATION = 18
+OPENING_SECONDS = 10
 CHIME_STEPS = (
-    (0, "The warning chime service starts at boot."),
-    (5, "A write to the chime device plays a ding."),
-    (9, "The warning cuts in while the seatbelt chime plays."),
+    (0, "A car warning cuts in while other sound plays."),
+    (OPENING_SECONDS, "The seatbelt chime stops when the warning starts."),
+    (12, "Both chimes play through the same sound device."),
     (14, "Another user cannot open playback directly."),
 )
 CLIPS = {
     "01-tone": "The driver loads on a fresh boot. Hear its first tone.",
-    "02-record": "T3 records the tone from the device.",
-    "03-mix": "T4 plays two tones together, lowers the volume and mutes both.",
-    "04-recovery": "T6 plays again after the player is killed, the service restarts and the device resets.",
+    "02-record": "The driver records a tone from the sound device.",
+    "03-mix": "The driver plays two tones together, lowers the volume and mutes both.",
+    "04-recovery": "Sound comes back after the player stops, the service restarts and the device resets.",
     CHIME_STEM: CHIME_STEPS[0][1],
-    "05-speech": "T7 scores the captured words. Hear the recording played back.",
-    "06-gate": "Every row in the fresh test run is green.",
+    "05-speech": "The test checks the recorded words, then plays the recording back.",
+    "06-gate": "All eleven checks passed in a fresh run.",
 }
-STILL_SOURCES = {"01-tone": "01-tone", "03-mix": "03-mix", "06-gate": "04-recovery",
-                 CHIME_STEM: CHIME_STEM}
+FILM_ORDER = (CHIME_STEM, *(stem for stem in CLIPS if stem != CHIME_STEM))
+GATE_LABELS = {
+    "S0": "Sound card starts",
+    "T1": "Driver messages and sound streams",
+    "T2": "Tone playback",
+    "T3": "Tone recording",
+    "T4": "Two players, volume and mute",
+    "T5": "Sound formats and repeated use",
+    "T6": "Sound comes back after a stop or reset",
+    "T7": "Recorded speech",
+    "T8": "Car warnings and playback access",
+    "T10": "Warning chime time limit",
+    "T11": "Playback starts again after a stop",
+}
+STILL_SOURCES = ("01-tone", "03-mix", "04-recovery", CHIME_STEM, "06-gate")
 CUE_CLIPS = {
     "opening": "01-tone", "mix": "03-mix", "quiet": "03-mix", "mute": "03-mix",
     "player_before_kill": "04-recovery", "after_kill": "04-recovery",
@@ -69,8 +83,8 @@ def stamp(seconds):
 def captions(durations):
     start = 0
     blocks = []
-    for stem, words in CLIPS.items():
-        duration = durations[stem]
+    for stem, duration in durations.items():
+        words = CLIPS[stem]
         steps = CHIME_STEPS if stem == CHIME_STEM else ((0, words),)
         ends = [second for second, _ in steps[1:]] + [duration]
         for (begin, caption), end in zip(steps, ends, strict=True):
@@ -83,8 +97,8 @@ def check_captions(path, durations):
     actual = path.read_text(encoding="utf-8")
     for block in actual.strip().split("\n\n"):
         words = " ".join(block.splitlines()[2:])
-        if BANNED.search(words) or DASH.search(words):
-            raise ValueError("Blocked words or a dash between words in captions")
+        if BANNED.search(words) or DASH.search(words) or re.search(r"\b[ST]\d+\b", words):
+            raise ValueError("Blocked words, test codes or a dash between words in captions")
     if actual != captions(durations):
         raise ValueError("Captions differ from the approved words or clip times")
 
@@ -203,6 +217,13 @@ def check_chime_sound(samples, *, compressed=False):
     if compressed:
         # Audio encoding can make a transition resemble a different pitch for one window.
         tones = [tone for tone in tones if tone[1] - tone[0] > RATE // 200]
+    elif len(tones) == 5:
+        seatbelt, boundary, warning = tones[1:4]
+        # One measurement window can contain parts of both adjacent tones.
+        if (seatbelt[2] == 550 and warning[2] == 1100
+                and boundary[:2] == [seatbelt[1], warning[0]]
+                and boundary[1] - boundary[0] == RATE // 200):
+            del tones[2]
     expected = ((880, 200), (550, None), (1100, 160), (660, 200))
     if len(tones) != len(expected):
         raise ValueError(f"Expected 4 chime tones, found {len(tones)}")
@@ -211,7 +232,7 @@ def check_chime_sound(samples, *, compressed=False):
             raise ValueError(f"Chime tone expected {pitch} Hz, found {detected} Hz")
         lower, upper = (5, 9) if pitch == 880 else (9, 14)
         if not lower * RATE <= start < end <= upper * RATE:
-            raise ValueError("Chime sound falls outside its caption")
+            raise ValueError("Chime sound falls outside its expected scene")
         ms = (end - start) * 1000 / RATE
         if duration is None:
             if not 35 <= ms < 190:
@@ -220,6 +241,8 @@ def check_chime_sound(samples, *, compressed=False):
             raise ValueError(f"Chime tone {pitch} Hz expected {duration} ms, found {ms:g} ms")
     if tones[2][0] - tones[1][1] > 0.2 * RATE:
         raise ValueError("The warning does not cut in after the interrupted tone")
+    if tones[2][0] >= OPENING_SECONDS * RATE:
+        raise ValueError("The warning starts after the opening line")
 
 
 def check_chime_terminal(words):
@@ -233,10 +256,13 @@ def check_chime_words(clip, work):
              r"/bin/sh /etc/startup/start_chimed\.sh", r"/dev/chime",
              r"root\s+51700.{0,60}pcmC[0O]D[0O]p", r"chimed.{0,40}\b40f\b")),
         (8, (r"printf.{0,35}ding.{0,35}/dev/chime",)),
-        (12, (r"chime seatbelt", r"chime warn")),
+        (9.9, (r"chime seatbelt", r"chime warn")),
+        (11, (r"chime seatbelt", r"chime warn")),
+        (13, (r"chime seatbelt", r"chime warn")),
         (17, (r"playback opens refused for another user",)),
     )
-    for (second, required), (_, caption) in zip(anchors, CHIME_STEPS, strict=True):
+    for second, required in anchors:
+        caption = next(words for start, words in reversed(CHIME_STEPS) if start <= second)
         frame = work / "chime.png"
         extract_frame(clip, second, frame)
         words = read_frame(frame)
@@ -248,13 +274,13 @@ def check_chime_words(clip, work):
     print("PASS No manual ownership command in the chime text checks.")
 
 
-def check_audio(path, opening, timeline=None):
+def check_audio(path, tone_clip, timeline=None):
     samples = audio_samples(path)
-    first = audio_samples(opening)
+    first = audio_samples(tone_clip)
     if len(samples) <= 10 * RATE * 2 or max(map(abs, samples[10 * RATE * 2:]), default=0) < 512:
         raise ValueError("Missing captured audio after the opening")
     if len(first) < 10 * RATE * 2:
-        raise ValueError("Opening clip audio is too short")
+        raise ValueError("First tone clip audio is too short")
     peak = max(map(abs, samples))
     if peak > 32768 * 10 ** (-3 / 20):
         raise ValueError("The joined film audio exceeds the -3 dBFS limit")
@@ -275,8 +301,8 @@ def check_audio(path, opening, timeline=None):
         for offset in offsets:
             if tone_level(sound_window(samples, cues[name] + offset, 0.5), pitch) < minimum:
                 raise ValueError(f"Missing recorded {pitch} Hz tone at {name}")
-    if tone_level(sound_window(first, cues["opening"] + 0.6, 1), 440) < 0.12:
-        raise ValueError("The opening clip is missing its recorded tone")
+    if tone_level(sound_window(first, cues["opening"] - CHIME_DURATION + 0.6, 1), 440) < 0.12:
+        raise ValueError("The first tone clip is missing its recorded tone")
     mixed = sound_window(samples, cues["mix"] + 0.55, 1)
     quiet = sound_window(samples, cues["quiet"] + 0.55, 1)
     for pitch in (440, 660):
@@ -292,8 +318,7 @@ def check_audio(path, opening, timeline=None):
             raise ValueError(f"Recorded speech is too quiet at {name}")
     if max(map(abs, samples[(total - timeline["durations"]["06-gate"] + 1) * RATE * 2:])) > 8:
         raise ValueError("Unexpected sound in the final test table")
-    start = sum(list(timeline["durations"].values())[:list(CLIPS).index(CHIME_STEM)])
-    check_chime_sound(sound_window(samples, start, CHIME_DURATION), compressed=True)
+    check_chime_sound(sound_window(samples, 0, CHIME_DURATION), compressed=True)
     print("PASS First tone, mix, lower volume, mute, all recovery tones and both speech passes.")
     print(f"PASS Film audio peak {20 * math.log10(peak / 32768):.2f} dBFS.")
 
@@ -301,12 +326,12 @@ def check_audio(path, opening, timeline=None):
 def check_timeline(path):
     timeline = json.loads(path.read_text(encoding="utf-8"))
     durations = timeline["durations"]
-    if tuple(durations) != tuple(CLIPS) or any(type(value) is not int or value <= 0
+    if tuple(durations) != FILM_ORDER or any(type(value) is not int or value <= 0
                                                 for value in durations.values()):
         raise ValueError("The numbered clips need positive durations in order")
     total = sum(durations.values())
     if durations["01-tone"] != 10 or total >= 180 or durations["06-gate"] >= total / 2:
-        raise ValueError("The opening must be 10 seconds and live footage must fill most of the film")
+        raise ValueError("The first tone must be 10 seconds and live footage must fill most of the film")
     if durations[CHIME_STEM] != CHIME_DURATION:
         raise ValueError("The chime scene must be 18 seconds")
     starts = {}
@@ -321,12 +346,26 @@ def check_timeline(path):
     ):
         raise ValueError("A required sound cue is missing or outside its clip")
     stills = timeline["stills"]
-    if stills.keys() != STILL_SOURCES.keys() or any(
-        stem != STILL_SOURCES[name] or not 0 <= second < durations[stem]
+    if stills.keys() != set(STILL_SOURCES) or any(
+        stem != name or not 0 <= second < durations[stem]
         for name, (stem, second) in stills.items()
     ):
-        raise ValueError("The stills must come from the live terminal clips")
+        raise ValueError("The stills must come from their named clips")
+    if not re.fullmatch(r"[0-9a-f]{7,40}", timeline.get("commit", "")):
+        raise ValueError("The recording commit is missing")
     return timeline
+
+
+def check_gate_words(clip, work, commit, duration):
+    frame = work / "gate.png"
+    extract_frame(clip, duration - 1 / FPS, frame)
+    words = read_frame(frame)
+    if commit not in words.lower() or any(label.lower() not in words.lower()
+                                          for label in GATE_LABELS.values()):
+        raise ValueError(f"Final frame needs the recording commit and all eleven check labels: {words}")
+    if len(re.findall(r"\bGREEN\b", words)) != len(GATE_LABELS):
+        raise ValueError(f"Final frame needs eleven green results: {words}")
+    print(f"PASS Final frame shows all eleven green results and recording commit {commit}.")
 
 
 def check(output, evidence):
@@ -362,6 +401,7 @@ def check(output, evidence):
         work = Path(temporary)
         check_stills(output, evidence, work, timeline["stills"])
         check_chime_words(scene, work)
+        check_gate_words(output / "06-gate.mp4", work, timeline["commit"], durations["06-gate"])
         check_words(joined, report, work, total)
 
 

@@ -1,39 +1,35 @@
 1
 00:00:00,000 --> 00:00:10,000
-The driver loads on a fresh boot. Hear its first tone.
+A car warning cuts in while other sound plays.
 
 2
-00:00:10,000 --> 00:00:18,000
-T3 records the tone from the device.
+00:00:10,000 --> 00:00:12,000
+The seatbelt chime stops when the warning starts.
 
 3
-00:00:18,000 --> 00:00:27,000
-T4 plays two tones together, lowers the volume and mutes both.
+00:00:12,000 --> 00:00:14,000
+Both chimes play through the same sound device.
 
 4
-00:00:27,000 --> 00:00:51,000
-T6 plays again after the player is killed, the service restarts and the device resets.
-
-5
-00:00:51,000 --> 00:00:56,000
-The warning chime service starts at boot.
-
-6
-00:00:56,000 --> 00:01:00,000
-A write to the chime device plays a ding.
-
-7
-00:01:00,000 --> 00:01:05,000
-The warning cuts in while the seatbelt chime plays.
-
-8
-00:01:05,000 --> 00:01:09,000
+00:00:14,000 --> 00:00:18,000
 Another user cannot open playback directly.
 
-9
-00:01:09,000 --> 00:01:43,000
-T7 scores the captured words. Hear the recording played back.
+5
+00:00:18,000 --> 00:00:28,000
+The driver loads on a fresh boot. Hear its first tone.
 
-10
-00:01:43,000 --> 00:01:51,000
-Every row in the fresh test run is green.
+6
+00:00:28,000 --> 00:00:36,000
+The driver records a tone from the sound device.
+
+7
+00:00:36,000 --> 00:00:45,000
+The driver plays two tones together, lowers the volume and mutes both.
+
+8
+00:00:45,000 --> 00:01:09,000
+Sound comes back after the player stops, the service restarts and the device resets.
+
+9
+00:01:09,000 --> 00:01:41,000
+The test checks the recorded words, then plays the recording back.

@@ -27,7 +27,7 @@ The card comes back on its own when a player is killed or the sound service rest
 
 The driver speaks the virtio sound messages from the published virtio spec over four queues. It keeps a ring of periods in flight and queues each period only after the app has filled it, so a stream end never plays stale sound. [Driver](../../src/qnx/card.c) [Design notes](../../DESIGN.md)
 
-One test script starts a fresh guest, then checks startup, playback, recording, mixing, repeated use, recovery and speech. It saves a table of results each run. [Full test run](../../evidence/gate-c51187d.md)
+One test script starts a fresh guest, then checks startup, playback, recording, mixing, repeated use, recovery and speech. It saves a table of results each run. [Full test run](../../evidence/gate-1a2f4a0.md)
 
 ## Challenges
 
@@ -60,13 +60,12 @@ Sound for QNX in QEMU in 10 minutes [`codelab/sound-for-qnx-in-qemu-in-10-minute
 
 ## Video guide
 
-- 0:00 The driver loads on a fresh boot. Hear its first tone.
-- 0:10 T3 records the tone from the device.
-- 0:18 T4 plays two tones together, lowers the volume and mutes both.
-- 0:27 T6 plays again after the player is killed, the service restarts and the device resets.
-- 0:51 The warning chime service starts at boot.
-- 0:56 A write to the chime device plays a ding.
-- 1:00 The warning cuts in while the seatbelt chime plays.
-- 1:05 Another user cannot open playback directly.
-- 1:09 T7 scores the captured words. Hear the recording played back.
-- 1:43 Every row in the fresh test run is green.
+- 0:00 A car warning cuts in while other sound plays.
+- 0:10 The seatbelt chime stops when the warning starts.
+- 0:12 Both chimes play through the same sound device.
+- 0:14 Another user cannot open playback directly.
+- 0:18 The driver loads on a fresh boot. Hear its first tone.
+- 0:28 The driver records a tone from the sound device.
+- 0:36 The driver plays two tones together, lowers the volume and mutes both.
+- 0:45 Sound comes back after the player stops, the service restarts and the device resets.
+- 1:09 The test checks the recorded words, then plays the recording back.
