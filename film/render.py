@@ -67,9 +67,11 @@ class Terminal:
             else:
                 raise ValueError(f"Unexpected terminal control {char!r}. Use a dumb terminal.")
 
-    def image(self, caption):
+    def image(self, caption, validate=None):
         lines = ["".join(row).rstrip() for row in self.rows]
         require_allowed(caption, *lines)
+        if validate is not None:
+            validate("\n".join(lines))
         image = Image.new("RGB", SIZE, BACKGROUND)
         draw = ImageDraw.Draw(image)
         draw.rectangle((23, 59, 1896, 957), fill=PANEL)
@@ -101,7 +103,7 @@ def read_cast(path):
     raise ValueError("The guest prompt is missing from the terminal recording")
 
 
-def terminal_frames(events, times, caption):
+def terminal_frames(events, times, caption, *, validate=None):
     terminal = Terminal(92, 25)
     next_event = iter(events)
     event = next(next_event, None)
@@ -115,7 +117,7 @@ def terminal_frames(events, times, caption):
             event = next(next_event, None)
         words = caption(second) if callable(caption) else caption
         if changed or pixels is None or words != previous_caption:
-            pixels = terminal.image(words).tobytes()
+            pixels = terminal.image(words, validate).tobytes()
             previous_caption = words
         yield pixels
 

@@ -45,6 +45,7 @@ BANNED = re.compile(
     r"(?<![a-z0-9])(?:pulse|g[p]t|ai|fake)(?![a-z0-9])", re.I
 )
 DASH = re.compile(r"[^\W\d_]\s*[-\u2010-\u2015\u2212]\s*[^\W\d_]")
+MANUAL_OWNERSHIP = re.compile(r"\bchown\b", re.I)
 SIZE = (1920, 1080)
 FPS = 30
 RATE = 48000
@@ -221,9 +222,16 @@ def check_chime_sound(samples, *, compressed=False):
         raise ValueError("The warning does not cut in after the interrupted tone")
 
 
+def check_chime_terminal(words):
+    if MANUAL_OWNERSHIP.search(words):
+        raise ValueError("Manual ownership command on screen")
+
+
 def check_chime_words(clip, work):
     anchors = (
-        (4, (r"/dev/chime", r"51700\s+51700.{0,45}pcmC[0O]D[0O]p", r"chimed.{0,40}\b40f\b")),
+        (4, (r"\bBoot\s+time\s*:\s*\w{3}\s+\d", r"cat /var/log/chime-start\.log",
+             r"/bin/sh /etc/startup/start_chimed\.sh", r"/dev/chime",
+             r"root\s+51700.{0,60}pcmC[0O]D[0O]p", r"chimed.{0,40}\b40f\b")),
         (8, (r"printf.{0,35}ding.{0,35}/dev/chime",)),
         (12, (r"chime seatbelt", r"chime warn")),
         (17, (r"playback opens refused for another user",)),
@@ -232,10 +240,12 @@ def check_chime_words(clip, work):
         frame = work / "chime.png"
         extract_frame(clip, second, frame)
         words = read_frame(frame)
+        check_chime_terminal(words)
         if (BANNED.search(words) or caption.lower().rstrip(".") not in words.lower() or
                 any(not re.search(pattern, words, re.I) for pattern in required)):
             raise ValueError(f"Chime scene text missing at {second} s: {words}")
     print("PASS All four chime captions and terminal steps are readable.")
+    print("PASS No manual ownership command in the chime text checks.")
 
 
 def check_audio(path, opening, timeline=None):

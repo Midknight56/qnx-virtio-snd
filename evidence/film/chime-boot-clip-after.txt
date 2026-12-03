@@ -1,0 +1,20 @@
+PASS 01-tone.mp4. 10 s. 1920 x 1080.
+PASS 02-record.mp4. 8 s. 1920 x 1080.
+PASS 03-mix.mp4. 9 s. 1920 x 1080.
+PASS 04-recovery.mp4. 24 s. 1920 x 1080.
+PASS 07-chime.mp4. 18 s. 1920 x 1080.
+PASS 05-speech.mp4. 34 s. 1920 x 1080.
+PASS 06-gate.mp4. 8 s. 1920 x 1080.
+PASS virtio-sound.mp4. 111 s. 1920 x 1080.
+PASS First tone, mix, lower volume, mute, all recovery tones and both speech passes.
+PASS Film audio peak -4.49 dBFS.
+PASS Four chime pitches and lengths match in the clip and joined film.
+PASS Chime scene audio peak -11.61 dBFS.
+PASS Ten caption blocks match the clip and scene boundaries.
+PASS 01-tone.png matches the clip at 4.04 s.
+PASS 03-mix.png matches the clip at 1.61 s.
+PASS 06-gate.png matches the clip at 18.47 s.
+PASS 07-chime.png matches the clip at 17 s.
+PASS All four chime captions and terminal steps are readable.
+PASS No manual ownership command in the chime text checks.
+PASS 56 frames at 2 s intervals. No blocked words found.

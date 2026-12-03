@@ -8,7 +8,7 @@ The opening shows a fresh QNX guest. The shell shows `uname -a`, starts the soun
 | `02-record.mp4` | T3 uses `arecord` to save six seconds. A separate private input sends the test tone. The file check confirms 288000 frames at 440 Hz. |
 | `03-mix.mp4` | T4 shows two active players. The clip carries both tones at full volume, then both at lower volume, then silence after mute. |
 | `04-recovery.mp4` | T6 shows the player kill, the sound service restart and the card unmount that resets the device. The monitor confirms the reset and the clip carries a new tone after each action. |
-| `07-chime.mp4` | A fresh guest boots with the warning service. The shell sets and shows the playback node owner and group, then shows the service priority. The clip carries the ding and the warning that cuts in. The probe shows that another user cannot open playback. |
+| `07-chime.mp4` | The guest reboots from the disk with the warning service installed. The shell shows the boot time, startup log, boot hook, playback group 51700 and service priority. The clip carries the ding and the warning that cuts in. The probe shows that another user cannot open playback. |
 | `05-speech.mp4` | T7 plays and transcribes the recorded speech on the guest. The word check in WSL compares the transcript with the known words. The guest displays the score and plays the captured speech back. |
 | `06-gate.mp4` | The eight result rows come from a separate fresh run of the full gate. |
 
@@ -39,7 +39,7 @@ wsl.exe -d Ubuntu-24.04 -- bash -lc 'bash film/make.sh render /mnt/d/Projects/qn
 wsl.exe -d Ubuntu-24.04 -- bash -lc 'bash film/make.sh check'
 ```
 
-The fresh guest install assigns playback to group 51700. The film shell gives user 51700 ownership of that node for the take. The line is visible before the listing. Both request paths and the playback restriction are live.
+The boot script assigns playback to group 51700. The recording shell reads the boot evidence and lists the playback permissions before sending the first request. The log can be empty after a clean startup. Its listing and the installed boot hook are visible in the scene.
 
 The joined film is `virtio-sound.mp4` in `D:\Projects\qnx-entries\_data\qnx-virtio-snd\film\with-chime\`. The `source` folder there holds the original terminal captures, device WAV files, cut marks, gate results and the two file checks. Pass this folder as the only argument after `render` to rebuild from both saved takes.
 

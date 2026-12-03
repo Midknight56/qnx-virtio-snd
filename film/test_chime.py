@@ -4,7 +4,9 @@
 
 from array import array
 import math
+from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 import check
 
@@ -23,6 +25,19 @@ TONES = ((5.3, 880, 200), (9.3, 550, 120), (9.45, 1100, 160), (9.71, 660, 200))
 
 
 class ChimeScene(unittest.TestCase):
+    def test_manual_ownership_command_is_rejected(self):
+        frames = (
+            "QNX# chown 51700:51700 /dev/snd/pcmC0D0p /dev/chime "
+            "51700 51700 /dev/snd/pcmC0D0p chimed 40f "
+            "The warning chime service starts at boot.",
+            "printf 'ding' > /dev/chime A write to the chime device plays a ding.",
+            "chime seatbelt chime warn The warning cuts in while the seatbelt chime plays.",
+            "playback opens refused for another user Another user cannot open playback directly.",
+        )
+        with patch.object(check, "extract_frame"), patch.object(check, "read_frame", side_effect=frames):
+            with self.assertRaisesRegex(ValueError, "Manual ownership command on screen"):
+                check.check_chime_words(None, Path("."))
+
     def test_chime_follows_recovery_with_four_caption_blocks(self):
         stems = list(check.CLIPS)
         self.assertEqual(stems[stems.index("04-recovery") + 1:stems.index("05-speech")],

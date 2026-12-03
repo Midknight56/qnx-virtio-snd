@@ -16,7 +16,7 @@ import tempfile
 import wave
 
 from check import (CHIME_DURATION, CHIME_STEM, CHIME_STEPS, CLIPS, FPS, RATE,
-                   captions, check, check_chime_sound, extract_frame)
+                   captions, check, check_chime_sound, check_chime_terminal, extract_frame)
 from render import gate_frame, join_clips, read_cast, save_gate, save_terminal, terminal_frames
 
 
@@ -140,7 +140,7 @@ def render_chime(source, output, work):
 
     times = (prompt + frame / FPS for frame in range(CHIME_DURATION * FPS))
     save_terminal(output / f"{CHIME_STEM}.mp4",
-                  terminal_frames(events, times, caption_at), clip_audio)
+                  terminal_frames(events, times, caption_at, validate=check_chime_terminal), clip_audio)
     return samples
 
 

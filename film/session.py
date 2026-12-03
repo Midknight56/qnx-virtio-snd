@@ -203,11 +203,18 @@ class Session:
             time.sleep(max(0, second - self.elapsed()))
 
         at(0.6)
-        self.command("chown 51700:51700 /dev/snd/pcmC0D0p")
+        boot = self.command("pidin info | sed -n 's/.*BootTime:/Boot time: /p'")
+        if not any(row.startswith(b"Boot time: ") and row[11:].strip() for row in boot.splitlines()):
+            raise ValueError("Boot time is missing from the terminal")
+        self.command("cat /var/log/chime-start.log")
+        # A clean startup can leave the log empty. Show its presence and the boot hook.
+        self.command("ls -l /var/log/chime-start.log")
+        self.command("sed -n '2p' /system/etc/startup/post_startup.sh",
+                     b"/bin/sh /etc/startup/start_chimed.sh")
         nodes = self.command("ls -l /dev/chime /dev/snd/pcmC0D0p")
-        if not any(row.split().count(b"51700") == 2 and row.endswith(b"/dev/snd/pcmC0D0p")
+        if not any(row.split()[2:4] == [b"root", b"51700"] and row.endswith(b"/dev/snd/pcmC0D0p")
                    for row in nodes.splitlines()):
-            raise ValueError("Playback ownership is missing from the terminal")
+            raise ValueError("Boot playback access is missing from the terminal")
         threads = self.command("pidin -p chimed -F '%a %b %20n %p'")
         if not any(b"chimed" in row and b"40f" in row.lower().split()
                    for row in threads.splitlines()):
