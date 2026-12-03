@@ -4,6 +4,7 @@
 
 import argparse
 import array
+from bisect import bisect_right
 import json
 import math
 from pathlib import Path
@@ -14,7 +15,8 @@ import sys
 import tempfile
 import wave
 
-from check import CLIPS, FPS, RATE, captions, check, extract_frame
+from check import (CHIME_DURATION, CHIME_STEM, CHIME_STEPS, CLIPS, FPS, RATE,
+                   captions, check, check_chime_sound, extract_frame)
 from render import gate_frame, join_clips, read_cast, save_gate, save_terminal, terminal_frames
 
 
@@ -106,7 +108,7 @@ def cut(source, marks):
         if gain < 1:
             audio[stem] = array.array("h", (round(sample * gain) for sample in samples))
     durations["06-gate"] = GATE_SECONDS
-    if tuple(durations) != tuple(CLIPS) or durations["01-tone"] != 10:
+    if tuple(durations) != tuple(stem for stem in CLIPS if stem != CHIME_STEM) or durations["01-tone"] != 10:
         raise ValueError("Expected the opening and all five follow on clips")
     stills = {"01-tone": ["01-tone", round(cues["opening"] + 3, 2)],
               "03-mix": ["03-mix", round(cues["mix"] - durations["01-tone"] -
@@ -116,22 +118,58 @@ def cut(source, marks):
     return {"durations": durations, "cues": cues, "stills": stills}, audio, ranges
 
 
-def render(source, output, evidence, work):
+def render_chime(source, output, work):
+    events, prompt = read_cast(source / "terminal.cast")
+    marks = json.loads((source / "marks.json").read_text(encoding="utf-8"))
+    first = marks["audio_at_prompt"] * 2
+    count = CHIME_DURATION * RATE * 2
+    samples = read_device(source / "device.wav")[first:first + count]
+    if first < 0 or len(samples) != count:
+        raise ValueError("Incomplete chime device audio")
+    check_chime_sound(samples)
+    limit = 32767 * 10 ** (-4.5 / 20)
+    gain = min(1, limit / max(1, max(map(abs, samples))))
+    if gain < 1:
+        samples = array.array("h", (round(sample * gain) for sample in samples))
+    clip_audio = work / "chime.wav"
+    save_audio(clip_audio, samples)
+    starts, words = zip(*CHIME_STEPS)
+
+    def caption_at(second):
+        return words[bisect_right(starts, round(second - prompt, 6)) - 1]
+
+    times = (prompt + frame / FPS for frame in range(CHIME_DURATION * FPS))
+    save_terminal(output / f"{CHIME_STEM}.mp4",
+                  terminal_frames(events, times, caption_at), clip_audio)
+    return samples
+
+
+def render(source, chime_source, output, evidence, work):
     table = gate_rows(source / "gate.txt")
     events, prompt = read_cast(source / "terminal.cast")
     marks = json.loads((source / "marks.json").read_text(encoding="utf-8"))
     shorten_speech_wait(marks, events, prompt)
     timeline, audio, ranges = cut(read_device(source / "device.wav"), marks)
-    durations = timeline["durations"]
+    durations = {stem: CHIME_DURATION if stem == CHIME_STEM else timeline["durations"][stem]
+                 for stem in CLIPS}
+    timeline["durations"] = durations
+    for cue in ("speech", "readback"):
+        timeline["cues"][cue] += CHIME_DURATION
+    timeline["stills"][CHIME_STEM] = [CHIME_STEM, 17]
     samples = array.array("h")
-    for stem, frames in ranges.items():
+    for stem in durations:
+        if stem == CHIME_STEM:
+            samples.extend(render_chime(chime_source, output, work))
+            continue
+        if stem == "06-gate":
+            save_gate(output / "06-gate.mp4", gate_frame(table), work, GATE_SECONDS)
+            samples.extend(array.array("h", [0]) * GATE_SECONDS * RATE * 2)
+            continue
         clip_audio = work / "clip.wav"
         save_audio(clip_audio, audio[stem])
         save_terminal(output / f"{stem}.mp4",
-                      terminal_frames(events, (prompt + n / FPS for n in frames), CLIPS[stem]), clip_audio)
+                      terminal_frames(events, (prompt + n / FPS for n in ranges[stem]), CLIPS[stem]), clip_audio)
         samples.extend(audio[stem])
-    save_gate(output / "06-gate.mp4", gate_frame(table), work, GATE_SECONDS)
-    samples.extend(array.array("h", [0]) * GATE_SECONDS * RATE * 2)
     joined_audio = work / "joined.wav"
     save_audio(joined_audio, samples)
     join_clips(output, durations, joined_audio, work)
@@ -147,14 +185,16 @@ def main():
     parser.add_argument("recordings", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("evidence", type=Path)
+    parser.add_argument("--chime", type=Path)
     args = parser.parse_args()
+    chime_source = args.chime or args.recordings / "chime"
     with tempfile.TemporaryDirectory(prefix="vsnd-film-render-") as temp:
         work = Path(temp)
         output = work / "film"
         evidence = work / "evidence"
         output.mkdir()
         evidence.mkdir()
-        render(args.recordings, output, evidence, work)
+        render(args.recordings, chime_source, output, evidence, work)
         args.output.mkdir(parents=True, exist_ok=True)
         args.evidence.mkdir(parents=True, exist_ok=True)
         for path in output.iterdir():
@@ -163,10 +203,16 @@ def main():
             shutil.copyfile(path, args.evidence / path.name)
             shutil.copyfile(path, args.output / path.name)
         original = args.output / "source"
-        original.mkdir(exist_ok=True)
-        for name in ("terminal.cast", "device.wav", "marks.json", "gate.txt",
-                     "record-check.txt", "speech-check.txt"):
-            shutil.copyfile(args.recordings / name, original / name)
+        take_files = ("terminal.cast", "device.wav", "marks.json")
+        base_files = (*take_files, "gate.txt", "record-check.txt", "speech-check.txt")
+        for origin, destination, names in (
+            (args.recordings, original, base_files),
+            (chime_source, original / "chime", take_files),
+        ):
+            if origin.resolve() != destination.resolve():
+                destination.mkdir(parents=True, exist_ok=True)
+                for name in names:
+                    shutil.copyfile(origin / name, destination / name)
 
 
 if __name__ == "__main__":

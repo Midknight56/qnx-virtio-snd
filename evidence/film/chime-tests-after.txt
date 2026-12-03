@@ -1,0 +1,16 @@
+test_banned_word_in_one_frame (test_check.WordCheck.test_banned_word_in_one_frame) ... ok
+test_clean_frame (test_check.WordCheck.test_clean_frame) ... ok
+test_chime_follows_recovery_with_four_caption_blocks (test_chime.ChimeScene.test_chime_follows_recovery_with_four_caption_blocks) ... ok
+test_complete_seatbelt_tone_is_rejected (test_chime.ChimeScene.test_complete_seatbelt_tone_is_rejected) ... ok
+test_expected_tones (test_chime.ChimeScene.test_expected_tones) ... ok
+test_missing_warning_is_rejected (test_chime.ChimeScene.test_missing_warning_is_rejected) ... ok
+test_short_encoding_artifact_does_not_count_as_a_tone (test_chime.ChimeScene.test_short_encoding_artifact_does_not_count_as_a_tone) ... ok
+test_wrong_pitch_is_rejected (test_chime.ChimeScene.test_wrong_pitch_is_rejected) ... ok
+test_opening_only_audio_is_rejected (test_live.LiveSound.test_opening_only_audio_is_rejected) ... ok
+test_long_output_wraps_without_losing_characters (test_live.Replay.test_long_output_wraps_without_losing_characters) ... ok
+test_output_updates_the_screen_as_it_arrives (test_live.Replay.test_output_updates_the_screen_as_it_arrives) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.503s
+
+OK

@@ -106,14 +106,17 @@ def terminal_frames(events, times, caption):
     next_event = iter(events)
     event = next(next_event, None)
     pixels = None
+    previous_caption = None
     for second in times:
         changed = False
         while event is not None and event[0] <= second:
             terminal.feed(event[1])
             changed = True
             event = next(next_event, None)
-        if changed or pixels is None:
-            pixels = terminal.image(caption).tobytes()
+        words = caption(second) if callable(caption) else caption
+        if changed or pixels is None or words != previous_caption:
+            pixels = terminal.image(words).tobytes()
+            previous_caption = words
         yield pixels
 
 
