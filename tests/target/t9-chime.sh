@@ -33,7 +33,9 @@ if ! scripts/deploy.sh "$name" --chime >"$work/deploy.log" 2>&1; then
     exit 1
 fi
 "${QVM[@]}" sudo "$name" 'test -x /usr/bin/chimed && test -x /etc/startup/start_chimed.sh'
-"${QVM[@]}" sudo "$name" 'on -d shutdown -q </dev/null >/dev/null 2>&1'
+# The guest may close this connection while it shuts down (ssh exit 255). The loop below
+# still requires the guest to exit, so a lost connection here is not a pass by itself.
+"${QVM[@]}" sudo "$name" 'on -d shutdown -q </dev/null >/dev/null 2>&1' || true
 for ((attempt=0; attempt<10; ++attempt)); do
     if ! guest_active "$name"; then
         break

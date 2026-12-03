@@ -1,0 +1,4 @@
+Chime test files: /tmp/vsnd-film-source.hoa3Q7wS/source/build/chime-target.Y1zh2i
+Active guests before boot: 3
+Active guests on fresh boot: 4
+Connection to 127.0.0.1 closed by remote host.
