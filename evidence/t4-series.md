@@ -31,5 +31,5 @@ the guest list fails, prints nothing, or takes more than 60 s. No run was cut of
 | 1 | 11:53 AM | 7 | PASS ([run-1.txt](t4-series/run-1.txt)) |
 | 2 | 12:55 PM | 3 | FAIL: aplay stopped on an underrun in the first tone ([run-2.txt](t4-series/run-2.txt)) |
 | 3 | 1:46 PM | 2 | PASS ([run-3.txt](t4-series/run-3.txt)) |
-| 4 | 2:34 PM | 3 | FAIL: exit code 124 at 2:45 PM, the test's 25 s time limit on the two players ran out; the log has the idle driver status only, no status while playing ([run-4.txt](t4-series/run-4.txt)) |
+| 4 | 2:34 PM | 3 | FAIL: exit code 124 at 2:45 PM. The log has the idle driver status only. The status read 2 s after the two players started printed nothing, and 124 with an 11 minute run fits the guest tool's 600 s ssh limit on that read (`tools/qvm`, `QVM_TIMEOUT`), not the 25 s player limit. Cause under study ([run-4.txt](t4-series/run-4.txt)) |
 | 5 | 3:17 PM | 3 | PASS ([run-5.txt](t4-series/run-5.txt)) |
