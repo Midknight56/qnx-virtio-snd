@@ -62,5 +62,9 @@ Sound for QNX in QEMU in 10 minutes [`codelab/sound-for-qnx-in-qemu-in-10-minute
 - 0:10 T3 records the tone from the device.
 - 0:18 T4 plays two tones together, lowers the volume and mutes both.
 - 0:27 T6 plays again after the player is killed, the service restarts and the device resets.
-- 0:51 T7 scores the captured words. Hear the recording played back.
-- 1:25 Every row in the fresh test run is green.
+- 0:51 The warning chime service starts at boot.
+- 0:56 A write to the chime device plays a ding.
+- 1:00 The warning cuts in while the seatbelt chime plays.
+- 1:05 Another user cannot open playback directly.
+- 1:09 T7 scores the captured words. Hear the recording played back.
+- 1:43 Every row in the fresh test run is green.
