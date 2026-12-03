@@ -40,6 +40,17 @@ guest=$(cat <<'GUEST'
 set -u
 aplay -q --fatal-errors -D pcmPreferredp --period-size=960 --buffer-size=3840 /tmp/vsnd-440.wav &
 first=$!
+# Start the second player only after the first has configured and is playing, as a product starts its sound clients.
+ready=0
+for step in $(seq 1 300); do
+    info=$(/tmp/vsnd-info 2>/dev/null)
+    case $info in *'clients=1 '*) case $info in *' submitted=0 '*) ;; *' submitted='*) ready=1; break ;; esac ;; esac
+done
+if [ "$ready" != 1 ]; then
+    echo "FAIL first player did not start within 300 status reads"
+    kill "$first" 2>/dev/null
+    exit 1
+fi
 aplay -q --fatal-errors -D pcmPreferredp --period-size=960 --buffer-size=3840 /tmp/vsnd-660.wav &
 second=$!
 result=0
