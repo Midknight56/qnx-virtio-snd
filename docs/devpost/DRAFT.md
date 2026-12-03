@@ -35,7 +35,7 @@ Playback could hang when the driver queued periods the app had not filled yet. T
 
 Unloading the card first stopped in the capture cleanup, so the device never reset. Splitting the cleanup into stop, reset and free fixed it. [Recovery results](../../evidence/5-N.md)
 
-The end of a playback was cut off, because the driver sent STOP as soon as the app drained. An empty drain now keeps the output active for a 40 ms guard, and a drop still stops at once. The T2 tone went from 287,561 to 288,000 of 288,000 frames. [End of playback results](../../evidence/5-V.md)
+The end of a playback was cut off, because the driver sent STOP as soon as the app drained. An empty drain now keeps the output active for a 40 ms guard, and a drop still stops at once. On a QEMU test machine, the T2 tone went from 287,561 to 288,000 of 288,000 frames. [End of playback results](../../evidence/5-V.md)
 
 Testing used QEMU only. A physical virtio host remains untested. [Project limits](../../README.md#limits)
 

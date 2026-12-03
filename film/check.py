@@ -55,7 +55,7 @@ CUE_CLIPS = {
     "speech": "05-speech", "readback": "05-speech",
 }
 BANNED = re.compile(
-    r"qemu|pulseaudio|co[d]ex|cl[a]ude|sandbox|simulated|"
+    r"pulseaudio|co[d]ex|cl[a]ude|sandbox|simulated|"
     r"(?<![a-z0-9])(?:pulse|g[p]t|ai|fake)(?![a-z0-9])", re.I
 )
 DASH = re.compile(r"[^\W\d_]\s*[-\u2010-\u2015\u2212]\s*[^\W\d_]")
