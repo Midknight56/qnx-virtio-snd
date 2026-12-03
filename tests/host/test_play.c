@@ -238,7 +238,17 @@ struct drain_device {
     int16_t ring[DRAIN_SLOTS][DRAIN_FRAMES];
     int16_t received[(DRAIN_SLOTS + 2) * DRAIN_FRAMES];
     unsigned frames;
+    unsigned pending;
 };
+
+static int record_drain_control(void *context, uint32_t id, enum vsnd_request code,
+                                const struct vsnd_params *params)
+{
+    struct drain_device *device = context;
+    if (code == VSND_PCM_STOP)
+        device->frames -= device->pending;
+    return vsnd_fake_ops.control(&device->fake, id, code, params);
+}
 
 static int record_period(void *context, uint32_t id, uint32_t offset,
                          uint32_t bytes, uint64_t ticket)
@@ -253,6 +263,7 @@ static int record_period(void *context, uint32_t id, uint32_t offset,
         return EOVERFLOW;
     for (unsigned i = 0; i < DRAIN_FRAMES; ++i)
         device->received[device->frames++] = period[i];
+    device->pending = DRAIN_FRAMES;
     return vsnd_fake_ops.submit(&device->fake, id, offset, bytes, ticket);
 }
 
@@ -261,6 +272,7 @@ static int test_drain(unsigned total)
     struct drain_device device = {0};
     struct vsnd_stream stream;
     struct vsnd_stream_ops ops = vsnd_fake_ops;
+    ops.control = record_drain_control;
     ops.submit = record_period;
     const struct vsnd_params params = {
         .buffer_bytes = sizeof device.ring, .period_bytes = sizeof device.ring[0],
@@ -301,7 +313,16 @@ static int test_drain(unsigned total)
     }
     CHECK(play_fill(&stream, 0) == 0);
     CHECK(stream.inflight == 0);
-    CHECK(vsnd_stream_apply(&stream, VSND_STOP, NULL) == 0);
+    uint64_t deadline = 0;
+    const uint64_t requested = 100;
+    CHECK(play_request_stop(&stream, &deadline, true, requested) == 0);
+    CHECK(stream.state == VSND_RUNNING && deadline == requested + PLAY_TAIL_NS);
+    CHECK(play_request_stop(&stream, &deadline, true, deadline - 1) == 0);
+    CHECK(stream.state == VSND_RUNNING && deadline == requested + PLAY_TAIL_NS);
+    /* The device finishes the last period while output stays active. */
+    device.pending = 0;
+    CHECK(play_request_stop(&stream, &deadline, true, deadline) == 0);
+    CHECK(stream.state == VSND_STOPPED && deadline == 0);
     CHECK(vsnd_stream_apply(&stream, VSND_RELEASE, NULL) == 0);
     if (device.frames < total) {
         fprintf(stderr, "FAIL: drain delivered %u of %u input frames\n", device.frames, total);
@@ -316,6 +337,42 @@ static int test_drain(unsigned total)
     return 0;
 }
 
+static int test_drop(void)
+{
+    struct vsnd_fake_device device = {0};
+    struct vsnd_stream stream;
+    const struct vsnd_params params = {
+        .buffer_bytes = 192, .period_bytes = 64,
+        .channels = 1, .format = VSND_FMT_S16, .rate = VSND_RATE_8000
+    };
+    uint64_t deadline = 0;
+
+    vsnd_stream_init(&stream, 0, VSND_OUTPUT, &vsnd_fake_ops, &device);
+    CHECK(vsnd_stream_apply(&stream, VSND_CONFIGURE, &params) == 0);
+    CHECK(vsnd_stream_apply(&stream, VSND_PREPARE, NULL) == 0);
+    CHECK(vsnd_stream_apply(&stream, VSND_START, NULL) == 0);
+    CHECK(vsnd_stream_submit(&stream) == 0);
+    const uint64_t dropped = device.ticket;
+    CHECK(play_request_stop(&stream, &deadline, false, 100) == 0);
+    CHECK(stream.state == VSND_STOPPED && deadline == 0);
+    CHECK(vsnd_stream_complete(&stream, dropped, VSND_S_OK) == 0);
+    CHECK(stream.position == 0 && device.done_calls == 0);
+    CHECK(vsnd_stream_apply(&stream, VSND_RELEASE, NULL) == 0);
+    CHECK(vsnd_stream_apply(&stream, VSND_CONFIGURE, &params) == 0);
+    CHECK(vsnd_stream_apply(&stream, VSND_PREPARE, NULL) == 0);
+    CHECK(vsnd_stream_submit(&stream) == 0);
+    CHECK(vsnd_stream_complete(&stream, dropped, VSND_S_OK) == EINVAL);
+    CHECK(stream.position == 0 && device.done_calls == 0);
+    CHECK(vsnd_stream_apply(&stream, VSND_START, NULL) == 0);
+    CHECK(vsnd_stream_complete(&stream, device.ticket, VSND_S_OK) == 0);
+    CHECK(play_request_stop(&stream, &deadline, true, 200) == 0);
+    CHECK(stream.state == VSND_RUNNING && deadline != 0);
+    CHECK(play_request_stop(&stream, &deadline, false, 201) == 0);
+    CHECK(stream.state == VSND_STOPPED && deadline == 0);
+    puts("PASS: drop stops at once and a late return cannot advance playback");
+    return 0;
+}
+
 int main(void)
 {
     CHECK(test_counters() == 0);
@@ -324,6 +381,7 @@ int main(void)
     CHECK(test_pump() == 0);
     CHECK(test_refill_ready() == 0);
     CHECK(test_service_refill_order() == 0);
+    CHECK(test_drop() == 0);
     puts("PASS: a ready period replaces the first return before the next return");
     puts("PASS: ready period refill, ring space, wrap, flush and reopen");
     const int short_result = test_drain(17);

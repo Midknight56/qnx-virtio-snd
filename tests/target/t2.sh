@@ -19,4 +19,4 @@ timeout 25 "${QVM[@]}" ssh "$name" \
 guest_down
 python3 tests/target/wavcheck.py "$work/out.wav" --rate 48000 --channels 2 \
     --format S16 --frequency 440 --rms-min 0.255 --rms-max 0.263 --frames 288000 \
-    --max-short 960 --silence-ms 1
+    --max-short 0 --silence-ms 1
