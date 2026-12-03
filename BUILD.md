@@ -7,16 +7,16 @@
 | Toolchain | qcc (`ntox86_64`), from the SDP |
 | Host | Ubuntu 22.04 or 24.04 (WSL2 works) |
 
-## Guest setup
+## Host packages
 
-Install the packages for running guests.
+Install every package the build, the guests and the full gate use, in one step:
 
 ```sh
-sudo apt install qemu-system-x86 qemu-utils sshpass python3-pil
+sudo apt install qemu-system-x86 qemu-utils sshpass python3-pil build-essential curl ffmpeg pulseaudio pulseaudio-utils
 ```
 
-Set `QVM_IMG` to the QNX 8.0 quick start output folder. It must contain
-`ifs.bin` and `disk-qemu`.
+The gate starts and stops its own guests with `tools/qvm`, a small script in this repo. Point it at the QNX 8.0
+quick start output folder, which must contain `ifs.bin` and `disk-qemu`:
 
 ```sh
 export QVM_IMG=/path/to/output
@@ -27,12 +27,8 @@ export QVM_IMG=/path/to/output
 1. Install SDP 8.0 and the quick start image for QEMU with the QNX Software Center.
 2. `source ~/qnx800/qnxsdp-env.sh`
 3. `./scripts/build.sh`
-4. `./scripts/run-qemu.sh <path to the quick start image's output folder>`
-5. `./scripts/gate.sh`
+4. `./scripts/gate.sh`
 
-The full gate also records and checks audio on the host, and its speech check downloads its samples and speech
-package once. Install these first:
+The speech check downloads its samples and speech package once, the first time it runs.
 
-```sh
-sudo apt install build-essential curl ffmpeg pulseaudio pulseaudio-utils
-```
+To boot one guest by hand with the sound device, use `./scripts/run-qemu.sh <quick start output folder>`.

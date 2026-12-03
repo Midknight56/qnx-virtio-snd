@@ -14,15 +14,14 @@
 
 Virtio Sound Driver is a QNX 8.0 driver for the virtio sound device. Apps can play and record sound through the QNX sound service. The project is at version 0.1.
 
+## See it
+
+- The film shows a fresh guest playing a tone, two programs mixing and the full test table, all live: [how it was made](film/README.md) · [tone](evidence/film/01-tone.png) · [mix](evidence/film/03-mix.png) · [test table](evidence/film/06-gate.png)
+- A 10 minute lab builds the driver and plays sound in a guest: [Codelab](codelab/sound-for-qnx-in-qemu-in-10-minutes/sound-for-qnx-in-qemu-in-10-minutes.md)
+
 ## Try it
 
-Install the kit, quick start image and host packages in [Build and run](BUILD.md). For the full test run, also install the packages below. The speech check needs internet access to fetch its samples and speech package.
-
-```bash
-sudo apt install build-essential curl ffmpeg pulseaudio pulseaudio-utils
-```
-
-From the project folder, point `QVM_IMG` at your quick start output folder and run these commands.
+Install the kit, quick start image and host packages in [Build and run](BUILD.md). From the project folder, point `QVM_IMG` at your quick start output folder and run these commands.
 
 ```bash
 export QVM_IMG=/path/to/output
