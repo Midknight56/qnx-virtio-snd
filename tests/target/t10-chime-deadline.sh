@@ -48,9 +48,19 @@ stop_sound TERM
 
 play_priority=41f
 "${QVM[@]}" sudo "$name" 'pidin -p io-snd mem' > "$work/driver-map.log"
-"${QVM[@]}" sudo "$name" 'pidin -p io-snd backtrace' > "$work/driver-stacks.log"
-thread_ids=$(python3 tests/target/t10-chime-deadline-check.py threads \
-    build/x86_64/sndrv-ctrl-virtio_snd.so "$work")
+# pidin cuts each call chain at a fixed width, so a thread deep in a call can hide its entry
+# function. Take up to 10 samples and use the first one where each driver thread matches once.
+thread_ids=
+for sample in 1 2 3 4 5 6 7 8 9 10; do
+    "${QVM[@]}" sudo "$name" 'pidin -p io-snd backtrace' > "$work/driver-stacks.log"
+    if thread_ids=$(python3 tests/target/t10-chime-deadline-check.py threads         build/x86_64/sndrv-ctrl-virtio_snd.so "$work" 2>"$work/threads.err"); then
+        echo "Driver threads found in sample $sample"
+        break
+    fi
+    thread_ids=
+    sleep 0.5
+done
+[[ -n $thread_ids ]] || { cat "$work/threads.err" >&2; exit 1; }
 read -r driver_pid play_tid irq_tid <<< "$thread_ids"
 # The driver interrupt keeps the priority delivered by the transport.
 "${QVM[@]}" sudo "$name" "slay -P $play_priority -T $play_tid -m pid $driver_pid; true"
