@@ -6,8 +6,15 @@ CORE = $(wildcard ../../src/core/*.c)
 HEADERS = $(wildcard ../../src/core/*.h ../../src/qnx/transport.h)
 FAKE = $(wildcard fake_device*.c)
 PACKAGES = proto stream transport play cap mixer target listen
-.PHONY: test foundation packages
-test: foundation packages
+.PHONY: test foundation packages check-chime
+test: foundation packages check-chime
+
+check-chime: $(OUT)/test_chime
+	@$<
+
+$(OUT)/test_chime: test_chime.c ../../src/chime/chime.c ../../src/chime/chime.h
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) -I../../src/chime $(filter %.c,$^) -lm -o $@
 
 foundation: $(OUT)/test_foundation
 	@$<
