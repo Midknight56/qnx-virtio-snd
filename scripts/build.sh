@@ -11,4 +11,7 @@ for arch in x86_64 aarch64le; do
         -o "$out/sndrv-ctrl-virtio_snd.so"
     "${cc[@]}" tools/vsnd-info.c -o "$out/vsnd-info"
     echo "built $out/sndrv-ctrl-virtio_snd.so and $out/vsnd-info"
+    "${cc[@]}" src/chime/chimed.c src/chime/chime.c -lasound -lm -o "$out/chimed"
+    "${cc[@]}" src/chime/client.c src/chime/chime.c -lm -o "$out/chime"
+    echo "built $out/chimed and $out/chime"
 done

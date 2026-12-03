@@ -151,4 +151,5 @@ else
     gate_row T7 'Speech check' 'RED (not built)' "$(guest_count 2>/dev/null || echo unknown)"
     ((red+=1))
 fi
+gate_case T8 'Warning chimes through a resource manager' bash tests/target/t9-chime.sh "${VSND_CHIME_VM:-qnx-virtio-snd-g50}"
 (( red == 0 ))
