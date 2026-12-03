@@ -5,7 +5,7 @@ OUT = ../../build/host
 CORE = $(wildcard ../../src/core/*.c)
 HEADERS = $(wildcard ../../src/core/*.h ../../src/qnx/transport.h)
 FAKE = $(wildcard fake_device*.c)
-PACKAGES = proto stream transport play cap mixer target listen
+PACKAGES = proto stream transport play prepare cap mixer target listen
 .PHONY: test foundation packages check-chime
 test: foundation packages check-chime
 
@@ -27,6 +27,11 @@ check-%: $(OUT)/test_%
 
 $(OUT)/test_play: ../../src/qnx/pcm_play.c
 $(OUT)/test_cap: ../../src/qnx/card.c ../../src/qnx/pcm_cap.c
+
+$(OUT)/test_prepare: test_prepare.c stubs/snd/audio_driver.h check.h ../../src/qnx/pcm_play.c $(CORE) $(HEADERS)
+	@mkdir -p $(OUT)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Istubs -pthread -ffunction-sections -fdata-sections \
+		$< $(CORE) -Wl,--gc-sections -o $@
 
 $(OUT)/test_%: test_%.c check.h $(CORE) $(FAKE) $(HEADERS) $(wildcard fake_device*.h)
 	@mkdir -p $(OUT)
