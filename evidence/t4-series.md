@@ -31,11 +31,12 @@ the guest list fails, prints nothing, or takes more than 60 s. No run was cut of
 | 1 | 11:53 AM | 7 | PASS ([run-1.txt](t4-series/run-1.txt)) |
 | 2 | 12:55 PM | 3 | FAIL: aplay stopped on an underrun in the first tone ([run-2.txt](t4-series/run-2.txt)) |
 | 3 | 1:46 PM | 2 | PASS ([run-3.txt](t4-series/run-3.txt)) |
-| 4 | 2:34 PM | 3 | FAIL: exit code 124 at 2:45 PM. The log has the idle driver status only. The status read 2 s after the two players started printed nothing, and 124 with an 11 minute run fits the guest tool's 600 s ssh limit on that read (`tools/qvm`, `QVM_TIMEOUT`), not the 25 s player limit. Cause under study ([run-4.txt](t4-series/run-4.txt)) |
+| 4 | 2:34 PM | 3 | FAIL: exit code 124 at 2:45 PM. The log has the idle driver status only. The status read 2 s after the two players started printed nothing, and 124 with an 11 minute run fits the guest tool's 600 s ssh limit on that read (`tools/qvm`, `QVM_TIMEOUT`), not the 25 s player limit. See the study below the table ([run-4.txt](t4-series/run-4.txt)) |
 | 5 | 3:17 PM | 3 | PASS ([run-5.txt](t4-series/run-5.txt)) |
 | 6 | 3:58 PM | 4 | PASS ([run-6.txt](t4-series/run-6.txt)) |
 
-Stopped at run 6 of 20 when a lock held across a wait was found in our driver. See the study in
-[t4-run4-study.md](t4-run4-study.md). Run 7 was waiting for the lock and never started. No result is dropped.
-Total as run: 4 of 6 passed, 2 failed. A new 20 run series will run on the fixed driver, with its method and pass rule
-written before its first run.
+Stopped at run 6 of 20. Run 7 was waiting for the lock and never started. No result is dropped.
+Total as run: 4 of 6 passed, 2 failed.
+
+An earlier note here said the stop came from a lock held across a wait in our driver. That note was wrong.
+A later study found the hang does not involve our driver: at the hang every driver thread was idle. It happens when two players open and configure the same playback device at the same moment, which the first T4 did on purpose. The new series starts the second player after the first has configured, which is how a product would start its sound clients. See [t4-run4-study.md](t4-run4-study.md).
