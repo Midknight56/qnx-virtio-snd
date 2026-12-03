@@ -33,3 +33,9 @@ the guest list fails, prints nothing, or takes more than 60 s. No run was cut of
 | 3 | 1:46 PM | 2 | PASS ([run-3.txt](t4-series/run-3.txt)) |
 | 4 | 2:34 PM | 3 | FAIL: exit code 124 at 2:45 PM. The log has the idle driver status only. The status read 2 s after the two players started printed nothing, and 124 with an 11 minute run fits the guest tool's 600 s ssh limit on that read (`tools/qvm`, `QVM_TIMEOUT`), not the 25 s player limit. Cause under study ([run-4.txt](t4-series/run-4.txt)) |
 | 5 | 3:17 PM | 3 | PASS ([run-5.txt](t4-series/run-5.txt)) |
+| 6 | 3:58 PM | 4 | PASS ([run-6.txt](t4-series/run-6.txt)) |
+
+Stopped at run 6 of 20 when a lock held across a wait was found in our driver. See the study in
+[t4-run4-study.md](t4-run4-study.md). Run 7 was waiting for the lock and never started. No result is dropped.
+Total as run: 4 of 6 passed, 2 failed. A new 20 run series will run on the fixed driver, with its method and pass rule
+written before its first run.
