@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 # Virtio Sound Driver film
-=======
-# Virtio Sound film
->>>>>>> piece/Z3b
 
 The opening shows a fresh QNX guest. The shell shows `uname -a`, starts the sound service, reads `vsnd-info` and plays the first tone. The same terminal session continues through recording, the mixer, recovery and speech. The only card is the final table.
 
