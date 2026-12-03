@@ -68,14 +68,14 @@ The archive contains libraries and needs a separate model. This check uses `ggml
 These commands ran in WSL Ubuntu 24.04. The guest had four CPUs and 4 GB of memory. Its repository file listed 8.0.5 extra. The first package search had no cached index. Refreshing that index made the package visible.
 
 ```bash
-qvm up l1-sol-c-1 --mem 4G --cpus 4
-qvm ssh l1-sol-c-1 cat /etc/apk/repositories
-qvm sudo l1-sol-c-1 apk --repositories-file /dev/null --repository https://repo.oss.qnx.com/8.0.5/extra update
-qvm ssh l1-sol-c-1 apk search whisper
-qvm sudo l1-sol-c-1 apk --repositories-file /dev/null --repository https://repo.oss.qnx.com/8.0.5/extra add whisper.cpp
-qvm ssh l1-sol-c-1 apk info -L whisper.cpp
-tests/target/t7.sh l1-sol-c-1
-qvm down l1-sol-c-1
+qvm up qnx-virtio-snd-g7 --mem 4G --cpus 4
+qvm ssh qnx-virtio-snd-g7 cat /etc/apk/repositories
+qvm sudo qnx-virtio-snd-g7 apk --repositories-file /dev/null --repository https://repo.oss.qnx.com/8.0.5/extra update
+qvm ssh qnx-virtio-snd-g7 apk search whisper
+qvm sudo qnx-virtio-snd-g7 apk --repositories-file /dev/null --repository https://repo.oss.qnx.com/8.0.5/extra add whisper.cpp
+qvm ssh qnx-virtio-snd-g7 apk info -L whisper.cpp
+tests/target/t7.sh qnx-virtio-snd-g7
+qvm down qnx-virtio-snd-g7
 qvm list
 ```
 
@@ -88,7 +88,7 @@ Whisper wall time including SSH: 8.750 s
 WER 0.00% (limit 10%): PASS
 playback through the driver: not yet
 No T7 guest scratch folders
-l1-sol-c-1       inactive 22660
+qnx-virtio-snd-g7       inactive 22660
 ```
 
 Whisper read the downloaded audio file on the guest. It wrote this transcript.

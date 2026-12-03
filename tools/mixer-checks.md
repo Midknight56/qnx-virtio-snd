@@ -18,7 +18,7 @@ FAIL idle driver status missing
 make -B -C tests/host check-mixer
 source ~/qnx800/qnxsdp-env.sh
 bash scripts/build.sh
-bash tools/check-mixer.sh l1-sol-c-1 /tmp/vsnd-mixer-check
+bash tools/check-mixer.sh qnx-virtio-snd-g7 /tmp/vsnd-mixer-check
 ```
 
 Use a fresh output directory for each run.

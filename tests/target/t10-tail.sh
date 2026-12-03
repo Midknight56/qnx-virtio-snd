@@ -180,11 +180,11 @@ run_case() (
     "${QVM[@]}" put "$name" "$work/t10-tail" "$work/build/x86_64/vsnd-info" /tmp
     "${QVM[@]}" ssh "$name" 'chmod +x /tmp/t10-tail /tmp/vsnd-info'
     if [[ $mode == *-starved ]]; then
-        exec 6>"${TMPDIR:-/tmp}/vsnd-gate-l1-sol-b-4.lock"
-        exec 7>"${TMPDIR:-/tmp}/vsnd-gate-l1-sol-b-5.lock"
+        exec 6>"${TMPDIR:-/tmp}/vsnd-gate-qnx-virtio-snd-g4.lock"
+        exec 7>"${TMPDIR:-/tmp}/vsnd-gate-qnx-virtio-snd-g5.lock"
         flock -n 6 && flock -n 7 || { echo 'Load guests reserved' >&2; exit 1; }
-        start_load_guest l1-sol-b-4
-        start_load_guest l1-sol-b-5
+        start_load_guest qnx-virtio-snd-g4
+        start_load_guest qnx-virtio-snd-g5
     fi
     local before after output status=0
     before=$("${QVM[@]}" ssh "$name" /tmp/vsnd-info)
@@ -216,8 +216,8 @@ result=0
 for mode in plain drain pad resume paced resume-starved paced-starved; do
     [[ $choice == all || $choice == "$mode" ]] || continue
     case $mode in
-        drain|paced) name=l1-sol-b-2 ;;
-        *) name=l1-sol-b-1 ;;
+        drain|paced) name=qnx-virtio-snd-g3 ;;
+        *) name=qnx-virtio-snd-g2 ;;
     esac
     # Keep each case isolated so that one setup error cannot hide the other results.
     set +e

@@ -6,7 +6,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 root=$PWD
 recordings=$(realpath -m -- "${1:?Provide a recording directory}")
 mode=${2:-live}
-case $mode in live) name=l1-sol-e-1 ;; gate) name=l1-sol-e-2 ;; *) exit 2 ;; esac
+case $mode in live) name=qnx-virtio-snd-g12 ;; gate) name=qnx-virtio-snd-g13 ;; *) exit 2 ;; esac
 mkdir -p -- "$recordings"
 source ~/qnx800/qnxsdp-env.sh
 set -u
