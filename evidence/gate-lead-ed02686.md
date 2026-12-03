@@ -12,5 +12,5 @@ active=8 head=ed02686
 | T6 | Recovery | GREEN. player kill GREEN, sound restart GREEN, device reset GREEN | 10 |
 | T7 | Speech check | GREEN | 10 |
 gate exit=0
-l1-lead-gate5    inactive 22250 
+qnx-virtio-snd-gate5    inactive 22250 
 

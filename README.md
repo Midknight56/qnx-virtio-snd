@@ -2,11 +2,11 @@
 
 ## Judging criteria at a glance
 
-**Technological Implementation**. The driver plays and records audio and lets apps share playback. All 8 gate rows were GREEN in a run that started from a fresh boot. Check it: [Driver](src/qnx/card.c) · [Full test run](evidence/gate-lead-ed02686.md)
+**Technological Implementation**. The driver plays and records audio and lets apps share playback. All 8 gate rows were GREEN in a run that started from a fresh boot, with 0 underruns in 1000 playback cycles while up to 7 guests ran. Check it: [Driver](src/qnx/card.c) · [Full test run](evidence/gate-c51187d.md)
 
-**Design**. It loads as one QNX sound card with one config file, and standard players and recorders use it unchanged. Two programs can play at once with volume and mute, and the card recovers when a player is killed, the sound service restarts or the device resets. All three recovery steps passed on a fresh boot. Check it: [Config](conf/io_snd_virtio.conf) · [Recovery results](evidence/5-N.md) · [Full test run](evidence/gate-lead-ed02686.md)
+**Design**. It loads as one QNX sound card with one config file, and standard players and recorders use it unchanged. Two programs can play at once with volume and mute, and the card recovers when a player is killed, the sound service restarts or the device resets. All three recovery steps passed on a fresh boot. Check it: [Config](conf/io_snd_virtio.conf) · [Recovery results](evidence/5-N.md) · [Full test run](evidence/gate-c51187d.md)
 
-**Potential Impact**. Car and industrial teams often build and test QNX software in virtual machines before their hardware is ready. With this driver a QNX guest can play and record through the standard virtio sound device, so audio features such as chimes, warnings and voice can be tested there. The format test passed all 64 recordings and 1000 open, play and close cycles. Check it: [Format test](tests/target/t5.sh) · [Format results](evidence/5-O4.md)
+**Potential Impact**. The user is a car or industrial software team that builds QNX software before its hardware is ready. QNX itself tells teams to "decouple software under development from the embedded system target hardware", and the SDP quick start guest runs in QEMU, which had no QNX sound driver. With this driver, chimes, warnings and voice prompts can be played and recorded in that guest. The format test passed all 64 recordings and 1000 open, play and close cycles. Check it: [Source quote](evidence/problem-size.md) · [Format test](tests/target/t5.sh) · [Format results](evidence/5-O4.md)
 
 **Innovation & AI Creativity**. The speech check plays a clip through the driver, records the output and checks which words survived. The two recordings had word error rates of 0.00% and 0.99%. Check it: [Speech test](tests/target/t7.sh) · [Speech results](evidence/t7-speech.md)
 
@@ -35,7 +35,7 @@ The gate starts and stops its own guests. It runs without a window and routes au
 
 ## Check it
 
-- The full run covers startup, playback, recording, mixing, repeated use, recovery and speech. [Full test run](evidence/gate-lead-ed02686.md)
+- The full run covers startup, playback, recording, mixing, repeated use, recovery and speech. [Full test run](evidence/gate-c51187d.md)
 - The recovery test stops a player, restarts the sound service and checks that a device reset happened. [Recovery results](evidence/5-N.md)
 - The repeat and format checks verify the recorded audio. [Repeat results](evidence/5-O.md) · [Format results](evidence/5-O4.md)
 - The speech results include source links for the recordings. [Speech results](evidence/t7-speech.md)

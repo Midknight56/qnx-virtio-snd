@@ -9,13 +9,13 @@ A sound driver for QNX 8.0 guests on QEMU. Apps play, record and share sound thr
 
 **Design.** One config file loads the card, and standard players and recorders use it unchanged. The card offers 2 streams, one to play and one to record, and it comes back after a player is killed, the sound service restarts or the device resets. [Check it](../../evidence/5-N.md)
 
-**Potential Impact.** Car and industrial teams often build QNX software in virtual machines before their hardware is ready. With this driver, chimes, warnings and voice features can be tested there. The format test passed all 64 recordings. [Check it](../../evidence/5-O4.md)
+**Potential Impact.** The user is a car or industrial software team that builds QNX software before its hardware is ready, as QNX itself advises. The SDP quick start guest runs in QEMU, which had no QNX sound driver, so chimes, warnings and voice prompts could not be tested there. With this driver the format test passed all 64 recordings. [Check it](../../evidence/5-O4.md)
 
 **Innovation & AI Creativity.** A speech model on the guest checks the sound path end to end. The test plays real speech through the driver, records it and counts the words that survived. The worst word error rate was 0.99%. [Check it](../../evidence/t7-speech.md)
 
 ## In short
 
-SDP 8.0 has no driver for QEMU's virtio sound device, so a QNX guest on QEMU has no sound. Virtio Sound Driver adds one. Apps play and record through the QNX sound service with no change.
+QNX advises teams to "decouple software under development from the embedded system target hardware". [Source quote](../../evidence/problem-size.md) SDP 8.0 has no driver for QEMU's virtio sound device, so a QNX guest on QEMU has no sound. Virtio Sound Driver adds one. Apps play and record through the QNX sound service with no change.
 
 ## What it does
 
@@ -27,7 +27,7 @@ The card comes back on its own when a player is killed or the sound service rest
 
 The driver speaks the virtio sound messages from the published virtio spec over four queues. It keeps a ring of periods in flight and queues each period only after the app has filled it, so a stream end never plays stale sound. [Driver](../../src/qnx/card.c) [Design notes](../../DESIGN.md)
 
-One test script starts a fresh guest, then checks startup, playback, recording, mixing, repeated use, recovery and speech. It saves a table of results each run. [Full test run](../../evidence/gate-lead-ed02686.md)
+One test script starts a fresh guest, then checks startup, playback, recording, mixing, repeated use, recovery and speech. It saves a table of results each run. [Full test run](../../evidence/gate-c51187d.md)
 
 ## Challenges
 

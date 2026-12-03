@@ -29,3 +29,10 @@ export QVM_IMG=/path/to/output
 3. `./scripts/build.sh`
 4. `./scripts/run-qemu.sh <path to the quick start image's output folder>`
 5. `./scripts/gate.sh`
+
+The full gate also records and checks audio on the host, and its speech check downloads its samples and speech
+package once. Install these first:
+
+```sh
+sudo apt install build-essential curl ffmpeg pulseaudio pulseaudio-utils
+```
