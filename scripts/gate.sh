@@ -153,4 +153,5 @@ else
 fi
 gate_case T8 'Warning chimes through a resource manager' bash tests/target/t9-chime.sh "${VSND_CHIME_VM:-qnx-virtio-snd-g50}"
 gate_case T10 'Warning chimes within 20 ms' bash tests/target/t10-chime-deadline.sh "${VSND_CHIME_DEADLINE_VM:-qnx-virtio-snd-g60}" "${CHIME_COUNT:-100}"
+gate_case T11 'Prepare after drain and drop, mixer off' bash -c 'bash tests/target/t11-prepare-loop.sh "$1" "$2" "$(mktemp -u -d)"' _ "${VSND_PREPARE_VM:-qnx-virtio-snd-g80}" "${PREPARE_ROUNDS:-2000}"
 (( red == 0 ))
