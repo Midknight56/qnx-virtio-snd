@@ -9,6 +9,6 @@
 | T6 | Recovery | GREEN. player kill GREEN, sound restart GREEN, device reset GREEN | 0 |
 | T7 | Speech check | GREEN | 0 |
 
-Run with VSND_STRICT_TIMING=1 (any underrun fails) in the lead's quiet window, 2 Dec 7:05 PM to 7:23 PM, commit 0da62ab (driver code as published at 4c82d16).
+Run with VSND_STRICT_TIMING=1 (any underrun fails) in a quiet window, 2 Dec 7:05 PM to 7:23 PM, commit 0da62ab (driver code as published at 4c82d16).
 
 Total: 8 of 8 rows passed with strict timing; active guests at the start of each row ranged from 0 to 2.

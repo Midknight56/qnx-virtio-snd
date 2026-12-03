@@ -35,7 +35,7 @@ bash scripts/publish-shared.sh --scratch <directory> <tested-commit>
 bash scripts/publish-shared.sh --shared <tested-commit>
 ```
 
-The shared command is for the lane lead's release. The scratch check uses its own folder.
+The shared command is for a release. The scratch check uses its own folder.
 
 ## Before the change
 
