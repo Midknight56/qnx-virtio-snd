@@ -12,7 +12,7 @@ authors: Adrian Ferguson
 
 Duration: 02:00
 
-SDP 8.0 has no driver for QEMU's virtio sound device. The Virtio Sound Driver gives apps a way to play and record sound through that device.
+The Virtio Sound Driver is a QNX 8.0 driver for QEMU's virtio sound device. It gives apps a way to play and record sound through that device.
 
 Set up Ubuntu, the QNX Software Development Platform (SDP) and the stock QNX 8.0 quick start image as shown in [Build and run](../../BUILD.md). Set `QVM_IMG` if your image is outside the default folder, `~/qsti/qemu/output`. For capture, install the Ubuntu packages `pulseaudio` and `pulseaudio-utils` on the host. Start in a fresh clone of this repo. Use the same Bash shell for all steps.
 

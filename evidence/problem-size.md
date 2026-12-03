@@ -8,6 +8,6 @@ Quotes, word for word:
 - "Minimize hardware dependence: Decouple software under development from the embedded system target hardware."
 - "Move your development to the cloud early"
 
-The QNX SDP 8.0 quick start image runs in QEMU. QEMU offers a standard virtio sound device, and SDP 8.0 has no
-driver for it, so a QNX guest in QEMU has no sound until this driver is loaded. Car sound features (chimes,
-warnings, voice prompts) could not be tested in that guest before.
+The QNX SDP 8.0 quick start image runs in QEMU. QEMU offers the standard virtio sound device, the sound device
+made for virtual machines. This entry is a QNX 8.0 driver for it. With the driver loaded, car sound features
+(chimes, warnings, voice prompts) play and record in that guest.

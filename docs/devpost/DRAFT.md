@@ -9,13 +9,13 @@ A sound driver for QNX 8.0 guests on QEMU. Apps play, record and share sound thr
 
 **Design.** One config file loads the card, and standard players and recorders use it unchanged. The card offers 2 streams, one to play and one to record, and it comes back after a player is killed, the sound service restarts or the device resets. [Check it](../../evidence/5-N.md)
 
-**Potential Impact.** The user is a car or industrial software team that builds QNX software before its hardware is ready, as QNX itself advises. The SDP quick start guest runs in QEMU, which had no QNX sound driver, so chimes, warnings and voice prompts could not be tested there. With this driver the format test passed all 64 recordings. [Check it](../../evidence/5-O4.md)
+**Potential Impact.** The user is a car or industrial software team that builds QNX software before its hardware is ready, as QNX itself advises. In the SDP quick start guest in QEMU, chimes, warnings and voice prompts now play and record, and the format test passed all 64 recordings. The driver serves the virtio sound device, the sound device made for virtual machines that hypervisor and QEMU guests use. It needs no emulated sound chip or codec, and it is in the same virtio family as the network, disk and random number devices the guest already uses. [Check it](../../evidence/5-O4.md)
 
 **Innovation & AI Creativity.** A speech model on the guest checks the sound path end to end. The test plays real speech through the driver, records it and counts the words that survived. The worst word error rate was 0.99%. [Check it](../../evidence/t7-speech.md)
 
 ## In short
 
-QNX advises teams to "decouple software under development from the embedded system target hardware". [Source quote](../../evidence/problem-size.md) SDP 8.0 has no driver for QEMU's virtio sound device, so a QNX guest on QEMU has no sound. Virtio Sound Driver adds one. Apps play and record through the QNX sound service with no change.
+QNX advises teams to "decouple software under development from the embedded system target hardware". [Source quote](../../evidence/problem-size.md) Virtio Sound Driver is a QNX 8.0 driver for the virtio sound device, the sound device made for virtual machines. Apps play and record through the QNX sound service with no change.
 
 ## What it does
 
