@@ -18,6 +18,8 @@ packages: $(addprefix $(OUT)/test_,$(PACKAGES))
 check-%: $(OUT)/test_%
 	@$<
 
+$(OUT)/test_play: ../../src/qnx/pcm_play.c
+
 $(OUT)/test_%: test_%.c check.h $(CORE) $(FAKE) $(HEADERS) $(wildcard fake_device*.h)
 	@mkdir -p $(OUT)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(CORE) $(FAKE) -o $@

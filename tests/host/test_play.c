@@ -2,6 +2,12 @@
 #include "fake_device.h"
 #include "../../src/qnx/pcm_play.c"
 
+static int play_complete(struct vsnd_stream *stream, uint64_t ticket,
+                         const struct vsnd_pcm_status *reply, uint32_t written)
+{
+    return vsnd_stream_complete(stream, ticket, play_count_return(NULL, reply, written));
+}
+
 static int test_params(void)
 {
     const struct vsnd_pcm_info offer = {
@@ -25,6 +31,49 @@ static int test_params(void)
     CHECK(play_params(&offer, VSND_FMT_S8, VSND_RATE_48000, 2, 512, 3, &params) == EINVAL);
     CHECK(play_params(&offer, VSND_FMT_S16, VSND_RATE_44100, 2, 512, 3, &params) == EINVAL);
     CHECK(play_params(&offer, VSND_FMT_S16, VSND_RATE_48000, 3, 516, 3, &params) == EINVAL);
+    return 0;
+}
+
+static int test_counters(void)
+{
+    struct play_counters counters = {0};
+    const struct vsnd_params params = {
+        .buffer_bytes = 1008, .period_bytes = 252,
+        .channels = 1, .format = VSND_FMT_S16, .rate = VSND_RATE_22050
+    };
+    const struct vsnd_pcm_status good = { .status = vsnd_put32(VSND_S_OK) };
+    const struct vsnd_pcm_status bad = { .status = vsnd_put32(VSND_S_IO_ERR) };
+    const struct vsnd_pcm_status flushed = {
+        .status = vsnd_put32(VSND_S_OK), .latency_bytes = vsnd_put32(252)
+    };
+
+    CHECK(counters.submitted == 0 && counters.ok == 0 && counters.errors == 0 &&
+          counters.dma == 0 && counters.prepares == 0 && counters.bytes == 0);
+    play_count_prepare(&counters, &params, 22050);
+    for (unsigned period = 0; period < 4; ++period)
+        play_count_submit(&counters, params.period_bytes);
+    CHECK(play_count_return(&counters, &good, sizeof good) == VSND_S_OK);
+    CHECK(play_count_return(&counters, &bad, sizeof bad) == VSND_S_IO_ERR);
+    CHECK(play_count_return(&counters, &good, sizeof good - 1) == VSND_S_IO_ERR);
+    CHECK(play_count_return(&counters, &flushed, sizeof flushed) == VSND_S_IO_ERR);
+    play_count_dma(&counters);
+    play_count_dma(&counters);
+    CHECK(counters.rate == 22050 && counters.period_bytes == 252 &&
+          counters.period_frames == 126 && counters.buffer_frames == 504);
+
+    const struct vsnd_params next = {
+        .buffer_bytes = 4096, .period_bytes = 1024,
+        .channels = 2, .format = VSND_FMT_S32, .rate = VSND_RATE_44100
+    };
+    play_count_prepare(&counters, &next, 44100);
+    play_count_submit(&counters, next.period_bytes);
+    CHECK(play_count_return(&counters, &good, sizeof good) == VSND_S_OK);
+    play_count_dma(&counters);
+    CHECK(counters.submitted == 5 && counters.ok == 2 && counters.errors == 3 &&
+          counters.dma == 3 && counters.prepares == 2 && counters.bytes == 2032);
+    CHECK(counters.rate == 44100 && counters.period_bytes == 1024 &&
+          counters.period_frames == 128 && counters.buffer_frames == 512);
+    puts("PASS: playback counters keep totals across prepares and count returned errors");
     return 0;
 }
 
@@ -269,6 +318,7 @@ static int test_drain(unsigned total)
 
 int main(void)
 {
+    CHECK(test_counters() == 0);
     CHECK(test_params() == 0);
     CHECK(test_error_completion() == 0);
     CHECK(test_pump() == 0);

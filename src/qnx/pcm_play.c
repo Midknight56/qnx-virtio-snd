@@ -1,9 +1,49 @@
 #include "vsnd_stream.h"
 #include <errno.h>
 #include <stdbool.h>
+#include <stdatomic.h>
 
 /* Keep one ring slot available while the device owns two periods. */
 enum { PLAY_DEPTH = 2, PLAY_MIN_PERIODS = PLAY_DEPTH + 1 };
+
+/* The versioned shared memory layout is also used by tools/vsnd-info.c. */
+struct play_counters {
+    _Atomic uint64_t sequence;
+    _Atomic uint64_t submitted, ok, errors, dma, prepares, bytes;
+    _Atomic uint64_t rate, period_bytes, period_frames, buffer_frames;
+};
+
+static void play_count_submit(struct play_counters *counters, uint32_t bytes)
+{
+    if (counters) {
+        ++counters->sequence;
+        ++counters->submitted;
+        counters->bytes += bytes;
+        ++counters->sequence;
+    }
+}
+
+static void play_count_prepare(struct play_counters *counters,
+                               const struct vsnd_params *params, unsigned rate)
+{
+    if (counters) {
+        const unsigned frame_bytes = (params->format == VSND_FMT_S16 ? 2 : 4) *
+                                     params->channels;
+        ++counters->sequence;
+        ++counters->prepares;
+        counters->rate = rate;
+        counters->period_bytes = params->period_bytes;
+        counters->period_frames = params->period_bytes / frame_bytes;
+        counters->buffer_frames = params->buffer_bytes / frame_bytes;
+        ++counters->sequence;
+    }
+}
+
+static void play_count_dma(struct play_counters *counters)
+{
+    if (counters)
+        ++counters->dma;
+}
 
 static int play_params(const struct vsnd_pcm_info *offer, unsigned format,
                        unsigned rate, unsigned channels, uint32_t period,
@@ -41,13 +81,18 @@ static int play_fill(struct vsnd_stream *stream, int ready)
     return 0;
 }
 
-static int play_complete(struct vsnd_stream *stream, uint64_t ticket,
-                         const struct vsnd_pcm_status *reply, uint32_t written)
+static enum vsnd_status play_count_return(struct play_counters *counters,
+                                          const struct vsnd_pcm_status *reply,
+                                          uint32_t written)
 {
     uint32_t latency;
     const bool complete = written == sizeof *reply &&
                           !vsnd_parse_xfer(reply, written, &latency) && !latency;
-    return vsnd_stream_complete(stream, ticket, complete ? VSND_S_OK : VSND_S_IO_ERR);
+    if (counters) {
+        _Atomic uint64_t *count = complete ? &counters->ok : &counters->errors;
+        ++*count;
+    }
+    return complete ? VSND_S_OK : VSND_S_IO_ERR;
 }
 
 static void play_service(void *context, bool (*retire)(void *), void (*refill)(void *))
@@ -60,8 +105,13 @@ static void play_service(void *context, bool (*retire)(void *), void (*refill)(v
 
 #ifdef __QNXNTO__
 #include "transport.h"
+#include <fcntl.h>
 #include <pthread.h>
+#include <stdio.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 #include <snd/audio_driver.h>
 
 int vsnd_card_request(HW_CONTEXT_T *hw, const void *request, uint32_t size,
@@ -98,7 +148,30 @@ struct pcm_subchn_context {
     uint64_t message_physical;
     struct play_period periods[PLAY_DEPTH];
     time_t next_completion_log;
+    struct play_counters *counters;
+    char counters_name[48];
 };
+
+static void open_counters(struct pcm_subchn_context *play)
+{
+    const mode_t mode = S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH;
+    const size_t bytes = sizeof *play->counters;
+    snprintf(play->counters_name, sizeof play->counters_name,
+             "/vsnd-playback-v1-%u", (unsigned)ado_pcm_get_devno(play->pcm));
+    /* A previous instance may have been stopped without running destroy. */
+    shm_unlink(play->counters_name);
+    int fd = shm_open(play->counters_name, O_CREAT | O_EXCL | O_RDWR, mode);
+    if (fd == -1)
+        return;
+    if (fchmod(fd, mode) == 0 && ftruncate(fd, bytes) == 0) {
+        void *map = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (map != MAP_FAILED)
+            play->counters = map;
+    }
+    close(fd);
+    if (!play->counters)
+        shm_unlink(play->counters_name);
+}
 
 static int send_control(void *context, uint32_t id, enum vsnd_request code,
                         const struct vsnd_params *params)
@@ -147,8 +220,10 @@ static int submit_period(void *context, uint32_t id, uint32_t offset,
             { physical + offsetof(struct play_message, status), sizeof message->status, true }
         };
         error = vsnd_add(play->transport, VSND_TXQ, segments, 3, period);
-        if (!error)
+        if (!error) {
             *period = (struct play_period){ .ticket = ticket, .pending = true };
+            play_count_submit(play->counters, bytes);
+        }
         return error;
     }
     return EAGAIN;
@@ -170,16 +245,18 @@ static int fill_tx(struct pcm_subchn_context *play)
     return error;
 }
 
-static int take_period(struct pcm_subchn_context *play, unsigned *index, uint32_t *written)
+static int take_period(struct pcm_subchn_context *play, unsigned *index, enum vsnd_status *status)
 {
     void *cookie;
-    int error = vsnd_used(play->transport, VSND_TXQ, &cookie, written);
+    uint32_t written;
+    int error = vsnd_used(play->transport, VSND_TXQ, &cookie, &written);
     if (error)
         return error;
     for (unsigned i = 0; i < PLAY_DEPTH; ++i) {
         if (cookie == &play->periods[i] && play->periods[i].pending) {
             play->periods[i].pending = false;
             *index = i;
+            *status = play_count_return(play->counters, &play->messages[i].status, written);
             return 0;
         }
     }
@@ -190,10 +267,10 @@ static int take_period(struct pcm_subchn_context *play, unsigned *index, uint32_
 static int reclaim_tx(struct pcm_subchn_context *play)
 {
     unsigned index;
-    uint32_t written;
+    enum vsnd_status status;
     int error;
     do {
-        error = take_period(play, &index, &written);
+        error = take_period(play, &index, &status);
     } while (!error);
     if (error != EAGAIN)
         return error;
@@ -314,6 +391,8 @@ static int32_t prepare(HW_CONTEXT_T *hw, struct pcm_subchn_context *play)
         error = vsnd_stream_apply(&play->stream, VSND_CONFIGURE, &play->params);
     if (!error)
         error = vsnd_stream_apply(&play->stream, VSND_PREPARE, NULL);
+    if (!error)
+        play_count_prepare(play->counters, &play->params, rates[play->params.rate].hz);
     pthread_mutex_unlock(play->lock);
     return error;
 }
@@ -362,13 +441,12 @@ static bool retire_tx(void *context)
 {
     struct pcm_subchn_context *play = context;
     unsigned index;
-    uint32_t written;
+    enum vsnd_status status;
     if (play->closing || play->stream.state != VSND_RUNNING ||
-        take_period(play, &index, &written) != 0)
+        take_period(play, &index, &status) != 0)
         return false;
 
-    int error = play_complete(&play->stream, play->periods[index].ticket,
-                              &play->messages[index].status, written);
+    int error = vsnd_stream_complete(&play->stream, play->periods[index].ticket, status);
     if (error) {
         struct timespec now;
         if (clock_gettime(CLOCK_MONOTONIC, &now) == 0 &&
@@ -380,6 +458,7 @@ static bool retire_tx(void *context)
     /* EIO still retires the period and frees its space in the playback ring. */
     if (error == 0 || error == EIO) {
         ado_pcm_subchn_t *subchn = play->subchn;
+        play_count_dma(play->counters);
         pthread_mutex_unlock(play->lock);
         dma_interrupt(subchn);
         pthread_mutex_lock(play->lock);
@@ -457,6 +536,10 @@ void vsnd_play_quiesce(struct pcm_subchn_context *play)
 void vsnd_play_destroy(struct pcm_subchn_context *play)
 {
     if (play) {
+        if (play->counters) {
+            shm_unlink(play->counters_name);
+            munmap(play->counters, sizeof *play->counters);
+        }
         if (play->messages != MAP_FAILED)
             munmap(play->messages, sizeof(struct play_message) * PLAY_DEPTH);
         pthread_cond_destroy(&play->wake);
@@ -536,6 +619,7 @@ int vsnd_play_register(HW_CONTEXT_T *hw, ado_card_t *card, struct vsnd_transport
     *out = play;
     play->pcm = ado_pcm_create(card, "Virtio playback", 0, "virtio", &play->config, NULL);
     if (play->pcm) {
+        open_counters(play);
         error = pthread_create(&play->worker, NULL, play_worker, play);
         if (!error)
             return 0;
