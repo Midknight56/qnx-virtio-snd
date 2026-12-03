@@ -1,0 +1,18 @@
+Film unit tests
+Ran 12 tests
+OK
+Ran 6 tests
+OK
+
+PASS All four chime captions and terminal steps are readable.
+PASS First tone, mix, lower volume, mute, all recovery tones and both speech passes.
+PASS 51 frames at 2 s intervals. No blocked words found.
+PASS Nine caption blocks match the live review cut from da3d560.
+
+PASS Draft video guide matches all nine caption blocks.
+FAIL: Potential Impact. needs one number found in its linked file
+The same Potential Impact error appears on main.
+
+The latest full run returned ten green rows out of eleven. The full film check needs the final timeline.
+The remote connection closed during the chime reboot check in both fresh runs. The connection returned exit code 255.
+Connection to 127.0.0.1 closed by remote host.
