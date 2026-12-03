@@ -5,10 +5,58 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
+
+/* The versioned shared memory layout is also used by src/qnx/pcm_play.c. */
+struct play_counters {
+    _Atomic uint64_t sequence;
+    _Atomic uint64_t submitted, ok, errors, dma, prepares, bytes;
+    _Atomic uint64_t rate, period_bytes, period_frames, buffer_frames;
+};
+
+static void print_playback_counters(uint32_t device)
+{
+    char name[48];
+    snprintf(name, sizeof name, "/vsnd-playback-v1-%" PRIu32, device);
+    const int fd = shm_open(name, O_RDONLY, 0);
+    if (fd == -1)
+        return;
+    struct stat st;
+    const size_t bytes = sizeof(struct play_counters);
+    const struct play_counters *c = MAP_FAILED;
+    if (fstat(fd, &st) == 0 && st.st_size == (off_t)bytes)
+        c = mmap(NULL, bytes, PROT_READ, MAP_SHARED, fd, 0);
+    close(fd);
+    if (c == MAP_FAILED)
+        return;
+
+    for (unsigned attempt = 0; attempt < 100; ++attempt) {
+        const uint64_t sequence = c->sequence;
+        if (sequence % 2)
+            continue;
+        const uint64_t submitted = c->submitted, ok = c->ok, errors = c->errors;
+        const uint64_t dma = c->dma, prepares = c->prepares, submitted_bytes = c->bytes;
+        const uint64_t rate = c->rate, period_bytes = c->period_bytes;
+        const uint64_t period_frames = c->period_frames, buffer_frames = c->buffer_frames;
+        /* Return and interrupt counters can move without a geometry update. */
+        if (sequence != c->sequence || ok != c->ok || errors != c->errors || dma != c->dma)
+            continue;
+        printf("vsnd-info 0.1 counters submitted=%" PRIu64 " returned_ok=%" PRIu64
+               " returned_error=%" PRIu64 " dma_interrupts=%" PRIu64
+               " prepares=%" PRIu64 " bytes_submitted=%" PRIu64 " device_rate=%" PRIu64
+               " period_bytes=%" PRIu64 " period_frames=%" PRIu64 " buffer_frames=%" PRIu64 "\n",
+               submitted, ok, errors, dma, prepares, submitted_bytes, rate,
+               period_bytes, period_frames, buffer_frames);
+        break;
+    }
+    munmap((void *)c, bytes);
+}
 
 /* Use the system audio library without adding a link flag to the shared build. */
 static int playback_clients(void *audio, uint32_t device, unsigned *clients, unsigned *total)
@@ -89,5 +137,6 @@ int main(void)
            " format_mask=0x%" PRIx64 " clients=%u slots=%u\n",
            status.device, status.min_channels, status.max_channels,
            status.min_rate, status.max_rate, status.rates, status.formats, clients, total);
+    print_playback_counters(status.device);
     return 0;
 }
