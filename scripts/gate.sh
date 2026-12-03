@@ -152,4 +152,5 @@ else
     ((red+=1))
 fi
 gate_case T8 'Warning chimes through a resource manager' bash tests/target/t9-chime.sh "${VSND_CHIME_VM:-qnx-virtio-snd-g50}"
+gate_case T10 'Warning chimes within 20 ms' bash tests/target/t10-chime-deadline.sh "${VSND_CHIME_DEADLINE_VM:-qnx-virtio-snd-g60}" "${CHIME_COUNT:-100}"
 (( red == 0 ))
