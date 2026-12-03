@@ -1,0 +1,66 @@
+# Virtio Sound Driver
+
+A sound driver for QNX 8.0 guests on QEMU. Apps play, record and share sound through the standard QNX sound service.
+<!-- 116 characters -->
+
+## Judging criteria at a glance
+
+**Technological Implementation.** The driver plays and records through QEMU's virtio sound device and loads as a normal QNX sound card. In the strict timing run, where any underrun fails the test, all 1000 open, play, stop and close cycles passed. [Check it](../../evidence/gate-strict-quiet.md)
+
+**Design.** One config file loads the card, and standard players and recorders use it unchanged. The card offers 2 streams, one to play and one to record, and it comes back after a player is killed, the sound service restarts or the device resets. [Check it](../../evidence/5-N.md)
+
+**Potential Impact.** Car and industrial teams often build QNX software in virtual machines before their hardware is ready. With this driver, chimes, warnings and voice features can be tested there. The format test passed all 64 recordings. [Check it](../../evidence/5-O4.md)
+
+**Innovation & AI Creativity.** A speech model on the guest checks the sound path end to end. The test plays real speech through the driver, records it and counts the words that survived. The worst word error rate was 0.99%. [Check it](../../evidence/t7-speech.md)
+
+## In short
+
+SDP 8.0 has no driver for QEMU's virtio sound device, so a QNX guest on QEMU has no sound. Virtio Sound Driver adds one. Apps play and record through the QNX sound service with no change.
+
+## What it does
+
+The driver joins the QNX sound service as one card. It plays and records sound, and two programs can play at once with volume and mute. A small status tool shows the card, its streams and how many periods each client played. [Status tool](../../tools/vsnd-info.c) [Config](../../conf/io_snd_virtio.conf)
+
+The card comes back on its own when a player is killed or the sound service restarts. When the device resets, the driver stops capture, resets the device and starts clean. [Recovery results](../../evidence/5-N.md)
+
+## How it was built
+
+The driver speaks the virtio sound messages from the published virtio spec over four queues. It keeps a ring of periods in flight and queues each period only after the app has filled it, so a stream end never plays stale sound. [Driver](../../src/qnx/card.c) [Design notes](../../DESIGN.md)
+
+One test script starts a fresh guest, then checks startup, playback, recording, mixing, repeated use, recovery and speech. It saves a table of results each run. [Full test run](../../evidence/gate-lead-ed02686.md)
+
+## Challenges
+
+Playback could hang when the driver queued periods the app had not filled yet. The fix queues only filled periods and keeps a spare slot in the ring. The hang went from 3 in 12 runs to 0 in 24. [Hang results](../../evidence/5-O.md)
+
+Unloading the card first stopped in the capture cleanup, so the device never reset. Splitting the cleanup into stop, reset and free fixed it. [Recovery results](../../evidence/5-N.md)
+
+Testing used QEMU only. A physical virtio host remains untested. [Project limits](../../README.md#limits)
+
+## What we learned
+
+A short silence in a recording is not always lost sound. A gap we first blamed on the mixer was the player padding its last period with zeros. [Mixer results](../../evidence/5-K.md) Counting played periods in the driver later showed that blocks lost after an underrun never reached the driver. [Playback counters](../../evidence/5-Q.md)
+
+## What is next
+
+We would test the driver on another virtio host and add jack and channel map reports for multi speaker cars.
+
+## Built with
+
+- QNX
+- C
+- QEMU
+- whisper.cpp
+
+## Codelab
+
+Sound for QNX in QEMU in 10 minutes [`codelab/sound-for-qnx-in-qemu-in-10-minutes/sound-for-qnx-in-qemu-in-10-minutes.md`](../../codelab/sound-for-qnx-in-qemu-in-10-minutes/sound-for-qnx-in-qemu-in-10-minutes.md)
+
+## Video guide
+
+- 0:00 The driver loads on a fresh boot. Hear its first tone.
+- 0:10 T3 records the tone from the device.
+- 0:18 T4 plays two tones together, lowers the volume and mutes both.
+- 0:27 T6 plays again after the player is killed, the service restarts and the device resets.
+- 0:51 T7 scores the captured words. Hear the recording played back.
+- 1:25 Every row in the fresh test run is green.

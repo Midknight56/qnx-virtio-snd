@@ -42,6 +42,6 @@ The gate starts and stops its own guests. It runs without a window and routes au
 
 ## Limits
 
-Testing used QEMU only. A physical virtio host remains untested. With the mixer off, `io-snd` plays 8000, 16000 and 32000 Hz input at 48000 Hz. It plays 11025 and 22050 Hz input at 44100 Hz. Timing under host load remains open. The tests count underruns, which are times when playback runs out of data. The strict timing run is pending. [Format and timing results](evidence/5-O4.md)
+Testing used QEMU only. A physical virtio host remains untested. With the mixer off, `io-snd` plays 8000, 16000 and 32000 Hz input at 48000 Hz. It plays 11025 and 22050 Hz input at 44100 Hz. The tests count underruns, which are times when playback runs out of data. In the strict run, where any underrun fails, all 8 rows passed with 0 to 2 guests running. On a busy PC with 9 to 13 guests, a few underruns still happen. [Strict run](evidence/gate-strict-quiet.md) · [Format and timing results](evidence/5-O4.md)
 
 [Design](DESIGN.md) · [Build and run](BUILD.md) · [Licence](LICENSE)
