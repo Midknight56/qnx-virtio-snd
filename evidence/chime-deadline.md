@@ -56,6 +56,31 @@ Host load came from `uptime` over 1, 5 and 15 minutes. The host had
 
 [Raw request rows](chime-deadline.csv)
 
+## Second run, 3 Dec 2026
+
+Same test, same 500 warnings per session, run inside the shared timing lock on commit 99e05da. It started at
+11:30 AM with 4 active guests on the PC and 41 GB free, and ended at 11:37 AM with 7 active. Both sessions passed
+the 99% rule.
+
+| Guest | Asked | Queued | Queued within 20 ms | Queue median | Queue worst | Returned | Returned within 20 ms | Return median | Return worst |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Quiet | 500 | 500 | 499 (99.8%) | 5.968 ms | 22.692 ms | 500 | 479 | 13.934 ms | 30.768 ms |
+| Loaded | 500 | 500 | 498 (99.6%) | 5.274 ms | 32.439 ms | 500 | 498 | 5.285 ms | 34.276 ms |
+
+Late queue records: quiet request 80 (message, gap 175 ms, 22.692 ms); loaded request 54 (message, gap 132 ms,
+32.439 ms) and request 55 (device, gap 305 ms, 27.043 ms).
+
+[Raw request rows, second run](chime-deadline-run2.csv)
+
+## Total across both runs
+
+Both runs count. Neither replaces the other.
+
+| Guest | Runs | Asked | Queued | Queued within 20 ms | Queue worst |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Quiet | 2 | 1000 | 1000 | 998 (99.8%) | 61.777 ms |
+| Loaded | 2 | 1000 | 1000 | 998 (99.8%) | 32.439 ms |
+
 ## Checks
 
 Running the revised checker against the previous 1,000 request capture
