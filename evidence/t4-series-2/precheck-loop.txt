@@ -1,0 +1,65 @@
+ITER 1 first ready=1 after 2 reads
+ITER 1 status ok after 1s: vsnd-info 0.1 counters submitted=129 returned_ok=127 returned_error=0 dma_interrupts=127 prepares=1 bytes_submitted=792576 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 1 players rc=0,0
+ITER 2 first ready=1 after 1 reads
+ITER 2 status ok after 1s: vsnd-info 0.1 counters submitted=633 returned_ok=631 returned_error=0 dma_interrupts=631 prepares=2 bytes_submitted=3889152 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 2 players rc=0,0
+aplay: xrun:1700: fatal underrun: No error
+ITER 3 first ready=1 after 1 reads
+aplay: xrun:1700: fatal underrun: No error
+ITER 3 status ok after 1s: vsnd-info 0.1 counters submitted=1019 returned_ok=1019 returned_error=0 dma_interrupts=1019 prepares=4 bytes_submitted=6260736 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 3 players rc=1,1
+ITER 4 first ready=1 after 1 reads
+ITER 4 status ok after 1s: vsnd-info 0.1 counters submitted=1147 returned_ok=1145 returned_error=0 dma_interrupts=1145 prepares=5 bytes_submitted=7047168 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+aplay: xrun:1700: fatal underrun: No error
+ITER 4 players rc=1,0
+ITER 5 first ready=1 after 1 reads
+ITER 5 status ok after 1s: vsnd-info 0.1 counters submitted=1651 returned_ok=1649 returned_error=0 dma_interrupts=1649 prepares=6 bytes_submitted=10143744 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+aplay: xrun:1700: fatal underrun: No error
+ITER 5 players rc=1,0
+ITER 6 first ready=1 after 1 reads
+ITER 6 status ok after 1s: vsnd-info 0.1 counters submitted=2155 returned_ok=2153 returned_error=0 dma_interrupts=2153 prepares=7 bytes_submitted=13240320 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 6 players rc=0,0
+ITER 7 first ready=1 after 1 reads
+ITER 7 status ok after 1s: vsnd-info 0.1 counters submitted=2659 returned_ok=2657 returned_error=0 dma_interrupts=2657 prepares=8 bytes_submitted=16336896 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 7 players rc=0,0
+ITER 8 first ready=1 after 1 reads
+ITER 8 status ok after 1s: vsnd-info 0.1 counters submitted=3163 returned_ok=3161 returned_error=0 dma_interrupts=3161 prepares=9 bytes_submitted=19433472 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 8 players rc=0,0
+ITER 9 first ready=1 after 1 reads
+ITER 9 status ok after 1s: vsnd-info 0.1 counters submitted=3667 returned_ok=3665 returned_error=0 dma_interrupts=3665 prepares=10 bytes_submitted=22530048 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 9 players rc=0,0
+ITER 10 first ready=1 after 1 reads
+ITER 10 status ok after 1s: vsnd-info 0.1 counters submitted=4171 returned_ok=4169 returned_error=0 dma_interrupts=4169 prepares=11 bytes_submitted=25626624 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 10 players rc=0,0
+ITER 11 first ready=1 after 1 reads
+ITER 11 status ok after 1s: vsnd-info 0.1 counters submitted=4675 returned_ok=4673 returned_error=0 dma_interrupts=4673 prepares=12 bytes_submitted=28723200 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 11 players rc=0,0
+ITER 12 first ready=1 after 1 reads
+ITER 12 status ok after 1s: vsnd-info 0.1 counters submitted=5180 returned_ok=5178 returned_error=0 dma_interrupts=5178 prepares=13 bytes_submitted=31825920 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 12 players rc=0,0
+ITER 13 first ready=1 after 1 reads
+ITER 13 status ok after 1s: vsnd-info 0.1 counters submitted=5683 returned_ok=5681 returned_error=0 dma_interrupts=5681 prepares=14 bytes_submitted=34916352 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 13 players rc=0,0
+ITER 14 first ready=1 after 1 reads
+ITER 14 status ok after 1s: vsnd-info 0.1 counters submitted=6187 returned_ok=6185 returned_error=0 dma_interrupts=6185 prepares=15 bytes_submitted=38012928 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 14 players rc=0,0
+ITER 15 first ready=1 after 1 reads
+ITER 15 status ok after 1s: vsnd-info 0.1 counters submitted=6691 returned_ok=6689 returned_error=0 dma_interrupts=6689 prepares=16 bytes_submitted=41109504 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 15 players rc=0,0
+ITER 16 first ready=1 after 1 reads
+ITER 16 status ok after 1s: vsnd-info 0.1 counters submitted=7196 returned_ok=7194 returned_error=0 dma_interrupts=7194 prepares=17 bytes_submitted=44212224 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 16 players rc=0,0
+ITER 17 first ready=1 after 1 reads
+ITER 17 status ok after 1s: vsnd-info 0.1 counters submitted=7699 returned_ok=7697 returned_error=0 dma_interrupts=7697 prepares=18 bytes_submitted=47302656 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 17 players rc=0,0
+ITER 18 first ready=1 after 1 reads
+ITER 18 status ok after 1s: vsnd-info 0.1 counters submitted=8203 returned_ok=8201 returned_error=0 dma_interrupts=8201 prepares=19 bytes_submitted=50399232 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 18 players rc=0,0
+ITER 19 first ready=1 after 1 reads
+ITER 19 status ok after 1s: vsnd-info 0.1 counters submitted=8707 returned_ok=8705 returned_error=0 dma_interrupts=8705 prepares=20 bytes_submitted=53495808 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 19 players rc=0,0
+ITER 20 first ready=1 after 1 reads
+ITER 20 status ok after 1s: vsnd-info 0.1 counters submitted=9211 returned_ok=9209 returned_error=0 dma_interrupts=9209 prepares=21 bytes_submitted=56592384 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+ITER 20 players rc=0,0
+PROBEEND

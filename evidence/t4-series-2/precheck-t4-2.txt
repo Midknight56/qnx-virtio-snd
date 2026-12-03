@@ -1,0 +1,9 @@
+vsnd-info 0.1 playback device=0 channels=1..2 rates=8000..192000 rate_mask=0x1fef format_mask=0x404 clients=0 slots=64
+vsnd-info 0.1 counters submitted=0 returned_ok=0 returned_error=0 dma_interrupts=0 prepares=0 bytes_submitted=0 device_rate=0 period_bytes=0 period_frames=0 buffer_frames=0
+vsnd-info 0.1 playback device=0 channels=1..2 rates=8000..192000 rate_mask=0x1fef format_mask=0x404 clients=2 slots=64
+vsnd-info 0.1 counters submitted=128 returned_ok=126 returned_error=0 dma_interrupts=126 prepares=1 bytes_submitted=786432 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+vsnd-info 0.1 playback device=0 channels=1..2 rates=8000..192000 rate_mask=0x1fef format_mask=0x404 clients=0 slots=64
+vsnd-info 0.1 counters submitted=504 returned_ok=504 returned_error=0 dma_interrupts=504 prepares=1 bytes_submitted=3096576 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+PASS both tones
+PASS lower volume
+PASS mute
