@@ -340,7 +340,7 @@ static void deliver_interrupt(struct vsnd_transport *t, int irq_id)
 }
 
 #ifndef VSND_TRANSPORT_HOST_TEST
-enum { IRQ_PULSE = _PULSE_CODE_MINAVAIL, IRQ_STOP };
+enum { IRQ_PULSE = _PULSE_CODE_MINAVAIL, IRQ_STOP, IRQ_PRIORITY = 42 };
 
 struct irq_start {
     struct vsnd_transport *transport;
@@ -395,7 +395,7 @@ int vsnd_irq_attach(struct vsnd_transport *t, vsnd_irq_fn fn, void *ctx)
     if (connection == -1)
         goto end_channel;
     struct sigevent event;
-    SIGEV_PULSE_INIT(&event, connection, SIGEV_PULSE_PRIO_INHERIT, IRQ_PULSE, 0);
+    SIGEV_PULSE_INIT(&event, connection, IRQ_PRIORITY, IRQ_PULSE, 0);
     int id = InterruptAttachEvent(intr->vector, &event, _NTO_INTR_FLAGS_NO_UNMASK);
     error = errno;
     if (id == -1)

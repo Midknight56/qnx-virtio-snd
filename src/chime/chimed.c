@@ -2,17 +2,21 @@
 
 #include <alsa/asoundlib.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <grp.h>
 #include <inttypes.h>
 #include <pthread.h>
 #include <sched.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/dispatch.h>
 #include <sys/iofunc.h>
 #include <sys/iomsg.h>
+#include <sys/mman.h>
 #include <sys/neutrino.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -24,11 +28,19 @@ struct request {
     uint64_t serial;
 };
 
+/* Version 1 layout from the playback driver. */
+struct play_counters {
+    _Atomic uint64_t sequence;
+    _Atomic uint64_t submitted, ok, errors, dma, prepares, bytes;
+    _Atomic uint64_t rate, period_bytes, period_frames, buffer_frames;
+};
+
 static pthread_mutex_t lock;
 static pthread_cond_t changed;
 static struct request pending;
 static uint64_t serial;
 static snd_pcm_t *pcm;
+static const struct play_counters *counters;
 
 static uint64_t now_ns(void)
 {
@@ -59,13 +71,13 @@ static void submit(enum chime_id id, uint64_t arrived)
 
 static int device_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
 {
+    const uint64_t arrived = now_ns();
     int rc = iofunc_write_verify(ctp, msg, ocb, NULL);
     if (rc != EOK)
         return rc;
     if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE)
         return ENOSYS;
 
-    const uint64_t arrived = now_ns();
     char text[CHIME_TEXT_MAX];
     const size_t count = _IO_WRITE_GET_NBYTES(msg);
     if (!count || count > sizeof text)
@@ -104,12 +116,12 @@ static void *serve_messages(void *arg)
             continue;
         }
 
+        const uint64_t arrived = now_ns();
         if (info.msglen >= (ssize_t)sizeof msg.connect && msg.connect.type == _IO_CONNECT &&
             msg.connect.subtype == _IO_CONNECT_OPEN) {
             MsgReply(rcvid, EOK, NULL, 0);
             continue;
         }
-        const uint64_t arrived = now_ns();
         enum chime_id id = chime_decode(&msg.chime, info.srcmsglen);
         if (!id || info.msglen != sizeof msg.chime) {
             MsgError(rcvid, EINVAL);
@@ -127,6 +139,20 @@ static void require_alsa(int rc, const char *action)
         return;
     fprintf(stderr, "chime %s: %s\n", action, snd_strerror(rc));
     exit(EXIT_FAILURE);
+}
+
+static void open_counters(void)
+{
+    const int fd = shm_open("/vsnd-playback-v1-0", O_RDONLY, 0);
+    if (fd == -1)
+        return;
+    struct stat info;
+    if (fstat(fd, &info) == 0 && info.st_size == (off_t)sizeof *counters) {
+        void *map = mmap(NULL, sizeof *counters, PROT_READ, MAP_SHARED, fd, 0);
+        if (map != MAP_FAILED)
+            counters = map;
+    }
+    close(fd);
 }
 
 static void open_playback(void)
@@ -152,6 +178,7 @@ static void open_playback(void)
     require_alsa(snd_pcm_sw_params_set_start_threshold(pcm, sw, BUFFER), "set start threshold");
     require_alsa(snd_pcm_sw_params(pcm, sw), "apply playback settings");
     require_alsa(snd_pcm_drop(pcm), "leave playback idle");
+    open_counters();
 }
 
 static struct request next_request(int playing)
@@ -192,10 +219,17 @@ static void *play(void *unused)
     struct request active = {0};
     unsigned sent = 0, total = 0;
     int played = 0;
+    uint64_t submitted = 0, returned = 0, errors = 0, prepare = 0;
+    int track = 0, queued = 0;
     int32_t samples[PERIOD * CHANNELS];
     snd_pcm_status_t *status;
     snd_pcm_status_alloca(&status);
     for (;;) {
+        if (active.id && track && !queued &&
+            counters->submitted > submitted && counters->prepares == prepare) {
+            record(active, "first_queued", now_ns());
+            queued = 1;
+        }
         const struct request next = next_request(active.id);
         if (next.id) {
             if (active.id) {
@@ -206,6 +240,15 @@ static void *play(void *unused)
             active = next;
             sent = 0;
             played = 0;
+            queued = 0;
+            track = counters && counters->rate == CHIME_RATE && counters->period_frames == PERIOD;
+            if (track) {
+                /* Prepare reclaims the previous stream and resets the playback position. */
+                submitted = counters->submitted;
+                returned = counters->ok;
+                errors = counters->errors;
+                prepare = counters->prepares;
+            }
             const unsigned frames = chime_frames(active.id);
             total = (frames + PERIOD - 1) / PERIOD * PERIOD + TAIL;
         }
@@ -216,7 +259,11 @@ static void *play(void *unused)
                 const snd_pcm_state_t state = snd_pcm_status_get_state(status);
                 const int64_t advanced = (int64_t)sent - snd_pcm_status_get_delay(status);
                 if (!played && state == SND_PCM_STATE_RUNNING && advanced >= PERIOD) {
-                    record(active, "played", now_ns());
+                    const uint64_t observed = now_ns();
+                    if (track && queued && counters->ok > returned && counters->errors == errors &&
+                        counters->prepares == prepare)
+                        record(active, "first_return", observed);
+                    record(active, "played", observed);
                     played = 1;
                 }
                 /* Let some of the silent tail play before dropping the remainder. */
@@ -325,6 +372,7 @@ int main(void)
     require_thread(pthread_attr_setschedparam(&thread_attr, &scheduling), "chime playback priority");
     require_thread(pthread_create(&playback, &thread_attr, play, NULL), "chime playback thread");
     pthread_attr_destroy(&thread_attr);
+    require_thread(pthread_setname_np(playback, "chime-play"), "chime playback name");
     require_thread(pthread_create(&messages, NULL, serve_messages, server), "chime message thread");
 
     fprintf(stdout, "ready uid=%u gid=%u playback=SCHED_FIFO priority=%d\n",
