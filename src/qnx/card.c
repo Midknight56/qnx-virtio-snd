@@ -48,9 +48,17 @@ struct hw_context {
     struct control_buffer *control;
     uint64_t control_physical;
     pthread_mutex_t lock;
+    pthread_mutex_t irq_lock;
+    pthread_cond_t control_wake;
+    pthread_cond_t stream_wake;
+    pthread_t stream_thread;
     atomic_bool closing;
     atomic_bool streams_ready;
     bool control_pending;
+    bool irq_attached;
+    bool stream_pending;
+    bool stream_stopping;
+    bool stream_thread_started;
 };
 
 static pthread_mutex_t card_list_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -77,6 +85,40 @@ struct pcm_subchn_context *vsnd_card_playback(HW_CONTEXT_T *hw)
     return hw->playback;
 }
 
+static int wait_control(HW_CONTEXT_T *hw, const struct timespec *deadline,
+                        void **cookie, uint32_t *written)
+{
+    const struct timespec poll = { .tv_nsec = 1000000 };
+    int error;
+    pthread_mutex_lock(&hw->irq_lock);
+    while ((error = vsnd_used(hw->transport, VSND_CONTROLQ, cookie, written)) == EAGAIN) {
+        struct timespec now;
+        if (clock_gettime(CLOCK_MONOTONIC, &now) == -1) {
+            error = errno;
+            break;
+        }
+        if (now.tv_sec > deadline->tv_sec ||
+            (now.tv_sec == deadline->tv_sec && now.tv_nsec >= deadline->tv_nsec)) {
+            error = ETIMEDOUT;
+            break;
+        }
+        if (hw->irq_attached) {
+            /* The wait releases irq_lock. The pulse thread never takes a stream lock. */
+            error = pthread_cond_clockwait(&hw->control_wake, &hw->irq_lock,
+                                           CLOCK_MONOTONIC, deadline);
+            if (error && error != ETIMEDOUT)
+                break;
+        } else {
+            /* Teardown can still send commands after the interrupt is detached. */
+            pthread_mutex_unlock(&hw->irq_lock);
+            nanosleep(&poll, NULL);
+            pthread_mutex_lock(&hw->irq_lock);
+        }
+    }
+    pthread_mutex_unlock(&hw->irq_lock);
+    return error;
+}
+
 /* The caller serializes control and data queue access with the card lock. */
 int vsnd_card_request(HW_CONTEXT_T *hw, const void *request, uint32_t size,
                       void *reply, uint32_t capacity, uint32_t *written)
@@ -86,7 +128,6 @@ int vsnd_card_request(HW_CONTEXT_T *hw, const void *request, uint32_t size,
     if (size > sizeof hw->control->request || capacity > sizeof hw->control->reply)
         return EINVAL;
 
-    const struct timespec poll = { .tv_nsec = 1000000 };
     struct timespec deadline;
     if (clock_gettime(CLOCK_MONOTONIC, &deadline) == -1)
         return errno;
@@ -106,15 +147,7 @@ int vsnd_card_request(HW_CONTEXT_T *hw, const void *request, uint32_t size,
         return error;
 
     void *cookie;
-    while ((error = vsnd_used(hw->transport, VSND_CONTROLQ, &cookie, written)) == EAGAIN) {
-        struct timespec now;
-        if (clock_gettime(CLOCK_MONOTONIC, &now) == -1)
-            return errno;
-        if (now.tv_sec > deadline.tv_sec ||
-            (now.tv_sec == deadline.tv_sec && now.tv_nsec >= deadline.tv_nsec))
-            return ETIMEDOUT;
-        nanosleep(&poll, NULL);
-    }
+    error = wait_control(hw, &deadline, &cookie, written);
     if (error)
         return error;
     if (cookie != hw->control)
@@ -248,15 +281,56 @@ static int register_streams(HW_CONTEXT_T *hw, ado_card_t *card, uint32_t streams
     return 0;
 }
 
+static int init_irq_waits(HW_CONTEXT_T *hw)
+{
+    int error = pthread_mutex_init(&hw->irq_lock, NULL);
+    if (error)
+        return error;
+    error = pthread_cond_init(&hw->control_wake, NULL);
+    if (!error) {
+        error = pthread_cond_init(&hw->stream_wake, NULL);
+        if (!error)
+            return 0;
+        pthread_cond_destroy(&hw->control_wake);
+    }
+    pthread_mutex_destroy(&hw->irq_lock);
+    return error;
+}
+
+static void *wake_streams(void *context)
+{
+    HW_CONTEXT_T *hw = context;
+    pthread_mutex_lock(&hw->irq_lock);
+    while (!hw->stream_stopping) {
+        if (!hw->stream_pending) {
+            pthread_cond_wait(&hw->stream_wake, &hw->irq_lock);
+            continue;
+        }
+        hw->stream_pending = false;
+        pthread_mutex_unlock(&hw->irq_lock);
+        if (hw->capture && vsnd_capture_wake)
+            vsnd_capture_wake(hw->capture);
+        vsnd_play_wake(hw->playback);
+        pthread_mutex_lock(&hw->irq_lock);
+    }
+    pthread_mutex_unlock(&hw->irq_lock);
+    return NULL;
+}
+
 static void card_irq(void *context, unsigned causes)
 {
     HW_CONTEXT_T *hw = context;
     vsnd_irq_ack(hw->transport, causes);
-    if (!(causes & 1u) || !atomic_load(&hw->streams_ready))
+    if (!(causes & 1u))
         return;
-    if (hw->capture && vsnd_capture_wake)
-        vsnd_capture_wake(hw->capture);
-    vsnd_play_wake(hw->playback);
+    pthread_mutex_lock(&hw->irq_lock);
+    pthread_cond_signal(&hw->control_wake);
+    /* Stream wakes may need locks held by the caller waiting for a reply. */
+    if (atomic_load(&hw->streams_ready)) {
+        hw->stream_pending = true;
+        pthread_cond_signal(&hw->stream_wake);
+    }
+    pthread_mutex_unlock(&hw->irq_lock);
 }
 
 void dll_version(int *major, int *minor, const char **date)
@@ -269,7 +343,15 @@ void dll_version(int *major, int *minor, const char **date)
 int32_t card_dll_destroy(HW_CONTEXT_T *hw)
 {
     if (hw) {
+        pthread_mutex_lock(&hw->irq_lock);
+        hw->irq_attached = false;
+        hw->stream_stopping = true;
+        pthread_cond_signal(&hw->control_wake);
+        pthread_cond_signal(&hw->stream_wake);
+        pthread_mutex_unlock(&hw->irq_lock);
         vsnd_irq_detach(hw->transport);
+        if (hw->stream_thread_started)
+            pthread_join(hw->stream_thread, NULL);
         vsnd_play_quiesce(hw->playback);
         /* Capture can still send stop and release while control is live. */
         if (hw->capture && vsnd_capture_quiesce)
@@ -289,6 +371,9 @@ int32_t card_dll_destroy(HW_CONTEXT_T *hw)
             vsnd_capture_destroy(hw->capture, device_reset);
         if (hw->control != MAP_FAILED)
             munmap(hw->control, sizeof *hw->control);
+        pthread_cond_destroy(&hw->stream_wake);
+        pthread_cond_destroy(&hw->control_wake);
+        pthread_mutex_destroy(&hw->irq_lock);
         pthread_mutex_destroy(&hw->lock);
         free(hw);
     }
@@ -303,6 +388,13 @@ int32_t card_dll_init(HW_CONTEXT_T **hwc, ado_card_t *card)
         return -1;
     int error = pthread_mutex_init(&hw->lock, NULL);
     if (error) {
+        free(hw);
+        errno = error;
+        return -1;
+    }
+    error = init_irq_waits(hw);
+    if (error) {
+        pthread_mutex_destroy(&hw->lock);
         free(hw);
         errno = error;
         return -1;
@@ -342,6 +434,7 @@ int32_t card_dll_init(HW_CONTEXT_T **hwc, ado_card_t *card)
         /* Attach before the first request can leave a device interrupt pending. */
         stage = "interrupt";
         error = vsnd_irq_attach(hw->transport, card_irq, hw);
+        hw->irq_attached = !error;
     }
     if (!error) {
         ado_card_set_shortname(card, "Virtio Sound");
@@ -349,6 +442,11 @@ int32_t card_dll_init(HW_CONTEXT_T **hwc, ado_card_t *card)
         *hwc = hw;
         stage = "stream registration";
         error = register_streams(hw, card, counts.streams);
+    }
+    if (!error) {
+        stage = "stream wake";
+        error = pthread_create(&hw->stream_thread, NULL, wake_streams, hw);
+        hw->stream_thread_started = !error;
     }
     if (error) {
         ado_error_fmt("vsnd: %s error %d", stage, error);
