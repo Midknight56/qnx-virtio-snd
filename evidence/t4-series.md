@@ -12,6 +12,16 @@ Plan, written 3 Dec 2026 before the first run, commit 20e273e:
   counters showed submitted=127, returned_ok=125, returned_error=0 (no lost or failed buffer). See
   [gate-1a2f4a0.md](gate-1a2f4a0.md).
 
+## Change to how the series is run, made after it started
+
+The series first took the timing lock once for all 20 runs. It got the lock at 11:53 AM on commit 2ec19a2 (no driver
+or T4 change since the plan's commit 20e273e). After run 1 ended at 11:54 AM, the series was stopped at that run
+boundary and started again from run 2, taking the lock once per run so other timing jobs on the PC can run between
+runs. No run was cut off, so no run is marked NOT-COUNTED. The pass rule, the room rule (8 or fewer guests, 16 GB
+free) and the 20 run count did not change.
+
 ## Results
 
-Not run yet.
+| Run | Start | Active guests | Result |
+| --- | --- | ---: | --- |
+| 1 | 11:53 AM | 7 | PASS ([run-1.txt](t4-series/run-1.txt)) |
