@@ -5,6 +5,7 @@
 
 /* Keep one ring slot available while the device owns two periods. */
 enum { PLAY_DEPTH = 2, PLAY_MIN_PERIODS = PLAY_DEPTH + 1 };
+enum { PLAY_TAIL_NS = 40000000, NS_PER_SECOND = 1000000000 };
 
 /* The versioned shared memory layout is also used by tools/vsnd-info.c. */
 struct play_counters {
@@ -103,6 +104,19 @@ static void play_service(void *context, bool (*retire)(void *), void (*refill)(v
     } while (retire(context));
 }
 
+static int play_request_stop(struct vsnd_stream *stream, uint64_t *deadline,
+                             bool drained, uint64_t now)
+{
+    if (drained && !stream->inflight && now) {
+        if (!*deadline)
+            *deadline = now + PLAY_TAIL_NS;
+        if (now < *deadline)
+            return 0;
+    }
+    *deadline = 0;
+    return vsnd_stream_apply(stream, VSND_STOP, NULL);
+}
+
 #ifdef __QNXNTO__
 #include "transport.h"
 #include <fcntl.h>
@@ -147,6 +161,7 @@ struct pcm_subchn_context {
     struct play_message *messages;
     uint64_t message_physical;
     struct play_period periods[PLAY_DEPTH];
+    uint64_t stop_deadline;
     time_t next_completion_log;
     struct play_counters *counters;
     char counters_name[48];
@@ -280,13 +295,40 @@ static int reclaim_tx(struct pcm_subchn_context *play)
     return 0;
 }
 
+static uint64_t play_now(void)
+{
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return 0;
+    return (uint64_t)now.tv_sec * NS_PER_SECOND + now.tv_nsec;
+}
+
+static int finish_play_tail(struct pcm_subchn_context *play)
+{
+    while (play->stop_deadline && !play->closing) {
+        const uint64_t due = play->stop_deadline;
+        const struct timespec until = {
+            .tv_sec = due / NS_PER_SECOND, .tv_nsec = due % NS_PER_SECOND
+        };
+        const int waited = pthread_cond_clockwait(&play->wake, play->lock,
+                                                  CLOCK_MONOTONIC, &until);
+        if (!waited || play->stop_deadline != due)
+            continue;
+        const int error = play_request_stop(&play->stream, &play->stop_deadline, false, 0);
+        pthread_cond_broadcast(&play->wake);
+        return error;
+    }
+    return 0;
+}
+
 /* STOP can be followed by a new prepare on the same sound manager handle. */
 static int unprepare(struct pcm_subchn_context *play)
 {
     struct vsnd_stream *stream = &play->stream;
-    int error = 0;
-    if (stream->state == VSND_RUNNING)
-        error = vsnd_stream_apply(stream, VSND_STOP, NULL);
+    /* Keep the output active until the tail has had time to reach it. */
+    int error = finish_play_tail(play);
+    if (!error && stream->state == VSND_RUNNING)
+        error = play_request_stop(stream, &play->stop_deadline, false, 0);
     if (!error && (stream->state == VSND_STOPPED || stream->state == VSND_PREPARED)) {
         error = vsnd_stream_apply(stream, VSND_RELEASE, NULL);
         if (!error)
@@ -412,9 +454,12 @@ static int32_t trigger(HW_CONTEXT_T *hw, struct pcm_subchn_context *play,
             error = EINVAL;
         }
     } else if (play->stream.state == VSND_RUNNING) {
-        error = vsnd_stream_apply(&play->stream, VSND_STOP, NULL);
+        const bool drained = command == ADO_PCM_TRIGGER_STOP_DRAIN &&
+                             ado_pcm_get_frags_used_n(play->subchn) == 0;
+        error = play_request_stop(&play->stream, &play->stop_deadline,
+                                  drained, drained ? play_now() : 0);
     }
-    pthread_cond_signal(&play->wake);
+    pthread_cond_broadcast(&play->wake);
     pthread_mutex_unlock(play->lock);
     return error;
 }
@@ -469,7 +514,7 @@ static bool retire_tx(void *context)
 static void refill_tx(void *context)
 {
     struct pcm_subchn_context *play = context;
-    if (!play->closing && play->stream.state == VSND_RUNNING) {
+    if (!play->closing && !play->stop_deadline && play->stream.state == VSND_RUNNING) {
         int error = fill_tx(play);
         if (error)
             ado_error_fmt("vsnd: playback queue error %d", error);
@@ -493,6 +538,12 @@ static void *play_worker(void *context)
     struct pcm_subchn_context *play = context;
     pthread_mutex_lock(play->lock);
     while (!play->closing) {
+        if (play->stop_deadline) {
+            const int error = finish_play_tail(play);
+            if (error)
+                ado_error_fmt("vsnd: playback stop error %d", error);
+            continue;
+        }
         if (play->stream.state != VSND_RUNNING) {
             pthread_cond_wait(&play->wake, play->lock);
             continue;
@@ -527,7 +578,7 @@ void vsnd_play_quiesce(struct pcm_subchn_context *play)
     if (play) {
         pthread_mutex_lock(play->lock);
         play->closing = true;
-        pthread_cond_signal(&play->wake);
+        pthread_cond_broadcast(&play->wake);
         pthread_mutex_unlock(play->lock);
         pthread_join(play->worker, NULL);
     }
