@@ -5,6 +5,7 @@
 import argparse
 from decimal import Decimal
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -14,14 +15,20 @@ import tempfile
 
 
 CLIPS = {
-    "01-tone": (10, "The driver loads on a fresh boot. Hear its first tone."),
-    "02-record": (8, "T3 records the tone from the device."),
-    "03-mix": (12, "T4 plays two tones together, lowers the volume and mutes both."),
-    "04-recovery": (12, "T6 plays again after the player is killed, the service restarts and the device resets."),
-    "05-speech": (8, "T7 compares speech read back from the recording with the original words."),
-    "06-gate": (10, "Every row in the fresh test run is green."),
+    "01-tone": "The driver loads on a fresh boot. Hear its first tone.",
+    "02-record": "T3 records the tone from the device.",
+    "03-mix": "T4 plays two tones together, lowers the volume and mutes both.",
+    "04-recovery": "T6 plays again after the player is killed, the service restarts and the device resets.",
+    "05-speech": "T7 scores the captured words. Hear the recording played back.",
+    "06-gate": "Every row in the fresh test run is green.",
 }
-STILLS = {"01-tone": 6, "03-mix": 4, "06-gate": 4}
+STILL_SOURCES = {"01-tone": "01-tone", "03-mix": "03-mix", "06-gate": "04-recovery"}
+CUE_CLIPS = {
+    "opening": "01-tone", "mix": "03-mix", "quiet": "03-mix", "mute": "03-mix",
+    "player_before_kill": "04-recovery", "after_kill": "04-recovery",
+    "after_restart": "04-recovery", "after_reset": "04-recovery",
+    "speech": "05-speech", "readback": "05-speech",
+}
 BANNED = re.compile(
     r"qemu|pulseaudio|helper|helper|sandbox|simulated|"
     r"(?<![a-z0-9])(?:pulse|gpt|ai|fake)(?![a-z0-9])", re.I
@@ -29,7 +36,7 @@ BANNED = re.compile(
 DASH = re.compile(r"[^\W\d_]\s*[-\u2010-\u2015\u2212]\s*[^\W\d_]")
 SIZE = (1920, 1080)
 FPS = 30
-TOTAL = sum(seconds for seconds, _ in CLIPS.values())
+RATE = 48000
 
 
 def media(tool, *args):
@@ -43,27 +50,27 @@ def probe(path):
 
 
 def stamp(seconds):
-    minutes, second = divmod(seconds, 60)
-    return f"00:{minutes:02d}:{second:02d},000"
+    minute, second = divmod(seconds, 60)
+    return f"00:{minute:02d}:{second:02d},000"
 
 
-def captions():
+def captions(durations):
     start = 0
     blocks = []
-    for number, (duration, words) in enumerate(CLIPS.values(), 1):
-        end = start + duration
+    for number, (stem, words) in enumerate(CLIPS.items(), 1):
+        end = start + durations[stem]
         blocks.append(f"{number}\n{stamp(start)} --> {stamp(end)}\n{words}")
         start = end
     return "\n\n".join(blocks) + "\n"
 
 
-def check_captions(path):
+def check_captions(path, durations):
     actual = path.read_text(encoding="utf-8")
     for block in actual.strip().split("\n\n"):
         words = " ".join(block.splitlines()[2:])
         if BANNED.search(words) or DASH.search(words):
             raise ValueError("Blocked words or a dash between words in captions")
-    if actual != captions():
+    if actual != captions(durations):
         raise ValueError("Captions differ from the approved words or clip times")
 
 
@@ -77,9 +84,9 @@ def frame_hash(path):
                  "-frames:v", 1, "-pix_fmt", "rgb24", "-f", "md5", "-")
 
 
-def check_stills(output, evidence, work):
-    for stem, second in STILLS.items():
-        file = evidence / f"{stem}.png"
+def check_stills(output, evidence, work, stills):
+    for name, (stem, second) in stills.items():
+        file = evidence / f"{name}.png"
         streams = probe(file)
         if len(streams) != 1:
             raise ValueError(f"{file.name}: expected one image")
@@ -102,14 +109,14 @@ def read_frame(path):
     return " ".join(result.stdout.split())
 
 
-def check_words(film, report, work):
+def check_words(film, report, work, total):
     frames = work / "frames"
     frames.mkdir()
     media("ffmpeg", "-v", "error", "-threads", 2, "-i", film,
           "-vf", rf"select=not(mod(n\,{FPS * 2}))", "-fps_mode", "vfr",
           "-threads", 1, frames / "%03d.png")
     images = sorted(frames.glob("*.png"))
-    seconds = range(0, TOTAL, 2)
+    seconds = range(0, total, 2)
     if len(images) != len(seconds):
         raise ValueError("Missing film frames for the word check")
     rows = []
@@ -148,48 +155,131 @@ def video_packets(path):
                  "-of", "csv=p=0", path).splitlines()
 
 
-def check_audio(path, opening):
-    def audio_samples(file):
-        raw = media("ffmpeg", "-v", "error", "-i", file, "-map", "0:a:0",
-                    "-ar", 48000, "-ac", 2, "-f", "s16le", "-")
-        return memoryview(raw).cast("h")
+def audio_samples(file):
+    raw = media("ffmpeg", "-v", "error", "-i", file, "-map", "0:a:0",
+                "-ar", RATE, "-ac", 2, "-f", "s16le", "-")
+    return memoryview(raw).cast("h")
 
+
+def sound_window(samples, start, duration):
+    first = round(start * RATE) * 2
+    size = round(duration * RATE) * 2
+    view = samples[first:first + size]
+    if first < 0 or len(view) != size:
+        raise ValueError("Audio cue runs outside the film")
+    return view
+
+
+def tone_level(stereo, frequency):
+    mono = stereo[::2]
+    step = math.tau * frequency / RATE
+    sine = sum(sample * math.sin(step * i) for i, sample in enumerate(mono))
+    cosine = sum(sample * math.cos(step * i) for i, sample in enumerate(mono))
+    return 2 * math.hypot(sine, cosine) / (len(mono) * 32768)
+
+
+def check_audio(path, opening, timeline=None):
     samples = audio_samples(path)
     first = audio_samples(opening)
-    tone = samples[5 * 96000:9 * 96000]
-    if len(first) < 9 * 96000 or len(samples) < TOTAL * 96000 or max(map(abs, tone)) < 8000:
-        raise ValueError("The first tone is missing or the audio is too short")
-    if tone != first[5 * 96000:9 * 96000]:
-        raise ValueError("The joined film tone differs from the opening clip")
-    if max(map(abs, samples[11 * 96000:])) > 8:
-        raise ValueError("Unexpected audio after the first tone")
-    print("PASS The joined film carries the recorded tone and the later clips are silent.")
+    if len(samples) <= 10 * RATE * 2 or max(map(abs, samples[10 * RATE * 2:]), default=0) < 512:
+        raise ValueError("Missing captured audio after the opening")
+    if len(first) < 10 * RATE * 2:
+        raise ValueError("Opening clip audio is too short")
+    peak = max(map(abs, samples))
+    if peak > 32768 * 10 ** (-3 / 20):
+        raise ValueError("The joined film audio exceeds the -3 dBFS limit")
+    if timeline is None:
+        raise ValueError("The film audio cues are missing")
+    cues = timeline["cues"]
+    total = sum(timeline["durations"].values())
+    if len(samples) < total * RATE * 2:
+        raise ValueError("Joined audio is too short")
+    # The player kill preserves the lower mixer setting from T4.
+    for name, pitch, minimum, offsets in (
+        ("opening", 440, 0.12, (0.6, 4.5)),
+        ("player_before_kill", 660, 0.05, (0.4,)),
+        ("after_kill", 440, 0.05, (0.6, 4.5)),
+        ("after_restart", 440, 0.12, (0.6, 4.5)),
+        ("after_reset", 440, 0.12, (0.6, 4.5)),
+    ):
+        for offset in offsets:
+            if tone_level(sound_window(samples, cues[name] + offset, 0.5), pitch) < minimum:
+                raise ValueError(f"Missing recorded {pitch} Hz tone at {name}")
+    if tone_level(sound_window(first, cues["opening"] + 0.6, 1), 440) < 0.12:
+        raise ValueError("The opening clip is missing its recorded tone")
+    mixed = sound_window(samples, cues["mix"] + 0.55, 1)
+    quiet = sound_window(samples, cues["quiet"] + 0.55, 1)
+    for pitch in (440, 660):
+        full = tone_level(mixed, pitch)
+        reduced = tone_level(quiet, pitch)
+        if full < 0.18 or not 0.15 < reduced / full < 0.42:
+            raise ValueError(f"The mix or lower volume is missing its {pitch} Hz tone")
+    if max(map(abs, sound_window(samples, cues["mute"] + 0.6, 1))) > 64:
+        raise ValueError("Sound remains after the mixer is muted")
+    for name in ("speech", "readback"):
+        voice = sound_window(samples, cues[name] + 1, 7)
+        if sum(sample * sample for sample in voice) / len(voice) < 256 ** 2:
+            raise ValueError(f"Recorded speech is too quiet at {name}")
+    if max(map(abs, samples[(total - timeline["durations"]["06-gate"] + 1) * RATE * 2:])) > 8:
+        raise ValueError("Unexpected sound in the final test table")
+    print("PASS First tone, mix, lower volume, mute, all recovery tones and both speech passes.")
+    print(f"PASS Film audio peak {20 * math.log10(peak / 32768):.2f} dBFS.")
+
+
+def check_timeline(path):
+    timeline = json.loads(path.read_text(encoding="utf-8"))
+    durations = timeline["durations"]
+    if tuple(durations) != tuple(CLIPS) or any(type(value) is not int or value <= 0
+                                                for value in durations.values()):
+        raise ValueError("The numbered clips need positive durations in order")
+    total = sum(durations.values())
+    if durations["01-tone"] != 10 or total >= 180 or durations["06-gate"] >= total / 2:
+        raise ValueError("The opening must be 10 seconds and live footage must fill most of the film")
+    starts = {}
+    cursor = 0
+    for stem, duration in durations.items():
+        starts[stem] = cursor
+        cursor += duration
+    cues = timeline["cues"]
+    if cues.keys() != CUE_CLIPS.keys() or any(
+        not starts[stem] <= cues[name] < starts[stem] + durations[stem]
+        for name, stem in CUE_CLIPS.items()
+    ):
+        raise ValueError("A required sound cue is missing or outside its clip")
+    stills = timeline["stills"]
+    if stills.keys() != STILL_SOURCES.keys() or any(
+        stem != STILL_SOURCES[name] or not 0 <= second < durations[stem]
+        for name, (stem, second) in stills.items()
+    ):
+        raise ValueError("The three stills must come from the live terminal clips")
+    return timeline
 
 
 def check(output, evidence):
-    if CLIPS["01-tone"][0] != 10 or TOTAL >= 180:
-        raise ValueError("The opening must be 10 seconds and the joined film under 3 minutes")
+    timeline = check_timeline(output / "timeline.json")
+    durations = timeline["durations"]
+    total = sum(durations.values())
     joined = output / "virtio-sound.mp4"
     packets = []
-    for stem, (duration, _) in CLIPS.items():
+    for stem, duration in durations.items():
         path = output / f"{stem}.mp4"
-        check_video(path, duration, stem == "01-tone")
+        check_video(path, duration, stem != "06-gate")
         packets.extend(video_packets(path))
-    check_video(joined, TOTAL, True)
+    check_video(joined, total, True)
     if packets != video_packets(joined):
         raise ValueError("The joined film differs from the sequence of numbered clips")
-    check_audio(joined, output / "01-tone.mp4")
+    check_audio(joined, output / "01-tone.mp4", timeline)
     report = evidence / "word-check.txt"
     try:
-        check_captions(evidence / "captions.srt")
+        check_captions(evidence / "captions.srt", durations)
     except (OSError, ValueError) as error:
         report.write_text(f"FAIL {error}\n", encoding="utf-8")
         raise
     print("PASS Six caption blocks match the clip boundaries.")
     with tempfile.TemporaryDirectory(prefix="vsnd-film-check-") as temporary:
         work = Path(temporary)
-        check_stills(output, evidence, work)
-        check_words(joined, report, work)
+        check_stills(output, evidence, work, timeline["stills"])
+        check_words(joined, report, work, total)
 
 
 def main():

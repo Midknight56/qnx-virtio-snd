@@ -1,41 +1,15 @@
-test_banned_word_in_one_frame (__main__.WordCheck.test_banned_word_in_one_frame) ... FAIL
-test_clean_frame (__main__.WordCheck.test_clean_frame) ... FAIL
+test_opening_only_audio_is_rejected (__main__.LiveSound.test_opening_only_audio_is_rejected) ... FAIL
 
 ======================================================================
-FAIL: test_banned_word_in_one_frame (__main__.WordCheck.test_banned_word_in_one_frame)
+FAIL: test_opening_only_audio_is_rejected (__main__.LiveSound.test_opening_only_audio_is_rejected)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-Z3/film/test_check.py", line 49, in test_banned_word_in_one_frame
-    self.assertEqual((result.returncode, result.stderr.strip()),
-AssertionError: Tuples differ: (2, "/usr/bin/python3: can't open file '/m[96 chars]ory") != (1, 'FAIL Blocked word in frame.pgm')
-
-First differing element 0:
-2
-1
-
-+ (1, 'FAIL Blocked word in frame.pgm')
-- (2,
--  "/usr/bin/python3: can't open file "
--  "'/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-Z3/film/check.py': [Errno 2] "
--  'No such file or directory')
-
-======================================================================
-FAIL: test_clean_frame (__main__.WordCheck.test_clean_frame)
-----------------------------------------------------------------------
-Traceback (most recent call last):
-  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-Z3/film/test_check.py", line 54, in test_clean_frame
-    self.assertEqual((result.returncode, result.stdout.strip()),
-AssertionError: Tuples differ: (2, '') != (0, 'PASS frame.pgm. No blocked words found.')
-
-First differing element 0:
-2
-0
-
-- (2, '')
-+ (0, 'PASS frame.pgm. No blocked words found.') : /usr/bin/python3: can't open file '/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-Z3/film/check.py': [Errno 2] No such file or directory
-
+  File "/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-Z3b/film/test_live.py", line 19, in test_opening_only_audio_is_rejected
+    with self.assertRaisesRegex(ValueError, "audio after the opening"):
+AssertionError: ValueError not raised
 
 ----------------------------------------------------------------------
-Ran 2 tests in 0.048s
+Ran 1 test in 0.089s
 
-FAILED (failures=2)
+FAILED (failures=1)
+PASS The joined film carries the recorded tone and the later clips are silent.

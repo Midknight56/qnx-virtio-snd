@@ -1,8 +1,11 @@
 # Copyright 2026 Adrian Ferguson
 # SPDX-License-Identifier: Apache-2.0
-"""Turn fresh guest records into the six film clips and their evidence."""
+"""Cut the live terminal and device sound together and add the final test table."""
 
 import argparse
+import array
+import json
+import math
 from pathlib import Path
 import re
 import shutil
@@ -11,8 +14,8 @@ import sys
 import tempfile
 import wave
 
-from check import STILLS, captions, check, extract_frame
-from render import gate_frame, join_clips, mix_frame, save_scenes, save_tone, terminal_frame
+from check import CLIPS, FPS, RATE, captions, check, extract_frame
+from render import gate_frame, join_clips, read_cast, save_gate, save_terminal, terminal_frames
 
 
 GATE_LABELS = {
@@ -25,96 +28,117 @@ GATE_LABELS = {
     "T6": "Recovery",
     "T7": "Speech check",
 }
+GATE_SECONDS = 8
+SAMPLES_PER_FRAME = RATE // FPS
 
 
-def lines(root, name):
-    return (root / name).read_text(encoding="utf-8").splitlines()
-
-
-def match(records, pattern):
-    for line in records:
-        if re.search(pattern, line):
-            return line
-    raise ValueError(f"Missing required terminal evidence for {pattern}")
-
-
-def gate_rows(records):
+def gate_rows(path):
     rows = []
-    for line in records:
+    for line in path.read_text(encoding="utf-8").splitlines():
         cells = [value.strip() for value in line.strip("|").split("|")]
         if len(cells) != 4 or cells[0] not in GATE_LABELS:
             continue
         name, _, status, _ = cells
         if not re.match(r"^GREEN(?:$|[ .(])", status):
             raise ValueError(f"{name} needs a GREEN row before rendering")
-        rows.append((name, GATE_LABELS[name], status.split()[0].rstrip(".")))
+        rows.append((name, GATE_LABELS[name], "GREEN"))
     if [name for name, _, _ in rows] != list(GATE_LABELS):
         raise ValueError("All eight results are required, in their original order")
     return rows
 
 
-def recovery(records):
-    start = 0
-    for action, title in (
-        ("kill_player", "Playback after the player is killed"),
-        ("restart_sound", "Playback after the service restarts"),
-        ("reset_device", "Playback after the device resets"),
-    ):
-        result = f"PASS: {action}"
-        end = records.index(result, start)
-        case = records[start:end]
-        visible = [result, match(case, r"^PASS frequency:"),
-                   match(case, r"^PASS frames:")]
-        if action == "reset_device":
-            visible.extend([match(case, r"^PASS: observed the sound device reset$"),
-                            match(case, r"^PASS: guest logged a new vsnd:")])
-        yield 4, terminal_frame(title, "T6 terminal", visible)
-        start = end + 1
+def read_device(path):
+    with wave.open(str(path), "rb") as source:
+        if (source.getframerate(), source.getnchannels(), source.getsampwidth()) != (RATE, 2, 2):
+            raise ValueError("Expected a stereo 48000 Hz 16 bit device recording")
+        return array.array("h", source.readframes(source.getnframes()))
+
+
+def save_audio(path, samples):
+    with wave.open(str(path), "wb") as output:
+        output.setparams((2, 2, RATE, 0, "NONE", ""))
+        output.writeframes(samples.tobytes())
+
+
+def shorten_speech_wait(marks, events, prompt):
+    bounds = marks["sections"]["05-speech"]
+    start, end = bounds[2:4]
+    changes = [start, *(time - prompt for time, _ in events if start < time - prompt < end), end]
+    before, after = max(zip(changes, changes[1:]), key=lambda pair: pair[1] - pair[0])
+    if after - before > 4:
+        bounds[2:4] = [start, before + 1, after - 1, end]
+
+
+def cut(source, marks):
+    used = array.array("h")
+    audio_at_prompt = marks["audio_at_prompt"]
+    durations, cues, audio, ranges = {}, {}, {}, {}
+    cursor = 0
+    for stem, bounds in marks["sections"].items():
+        frames = []
+        samples = array.array("h")
+        for start, end in zip(bounds[::2], bounds[1::2], strict=True):
+            begin, finish = round(start * FPS), round(end * FPS)
+            if not 0 <= begin < finish or frames and begin <= frames[-1]:
+                raise ValueError(f"Invalid cut in {stem}")
+            for name, when in marks["cues"].items():
+                if start <= when < end:
+                    cues[name] = cursor + (len(frames) - begin) / FPS + when
+            first = (audio_at_prompt + begin * SAMPLES_PER_FRAME) * 2
+            last = (audio_at_prompt + finish * SAMPLES_PER_FRAME) * 2
+            if last > len(source):
+                raise ValueError(f"Incomplete device audio for {stem}")
+            samples.extend(source[first:last])
+            frames.extend(range(begin, finish))
+        duration = math.ceil(len(frames) / FPS)
+        hold = duration * FPS - len(frames)
+        frames.extend([frames[-1]] * hold)
+        samples.extend(array.array("h", [0]) * hold * SAMPLES_PER_FRAME * 2)
+        durations[stem] = duration
+        cursor += duration
+        audio[stem] = samples
+        ranges[stem] = frames
+        used.extend(samples)
+    limit = 32767 * 10 ** (-4.5 / 20)
+    peak = max(map(abs, used))
+    gain = min(1, limit / max(1, peak))
+    for stem, samples in audio.items():
+        if gain < 1:
+            audio[stem] = array.array("h", (round(sample * gain) for sample in samples))
+    durations["06-gate"] = GATE_SECONDS
+    if tuple(durations) != tuple(CLIPS) or durations["01-tone"] != 10:
+        raise ValueError("Expected the opening and all five follow on clips")
+    stills = {"01-tone": ["01-tone", round(cues["opening"] + 3, 2)],
+              "03-mix": ["03-mix", round(cues["mix"] - durations["01-tone"] -
+                                        durations["02-record"] + 1.6, 2)],
+              "06-gate": ["04-recovery", round(cues["after_reset"] -
+                                               sum(list(durations.values())[:3]) + 2, 2)]}
+    return {"durations": durations, "cues": cues, "stills": stills}, audio, ranges
 
 
 def render(source, output, evidence, work):
-    table = gate_rows(lines(source, "gate.txt"))
-    load = lines(source, "load.log")
-    player = lines(source, "player.log")
-    opening = [
-        match(load, r"^\+\s+ls -1 /usr/lib/sndrv-ctrl-virtio_snd\.so$"),
-        match(load, r"^/usr/lib/sndrv-ctrl-virtio_snd\.so$"),
-        match(load, r"^vsnd: jacks=0 streams=2 chmaps=0$"),
-    ]
-    playback = [
-        match(player, r"^\+\s+aplay .*vsnd-440-s32\.wav$"),
-        match(player, r"^Playing WAVE "),
-    ]
-    tone = source / "out.wav"
-    save_tone(output / "01-tone.mp4", tone, opening, playback)
-
-    target = lines(source, "T3.log")
-    recorded = [match(target, pattern) for pattern in (
-        r"^PASS format:", r"^PASS frequency:", r"^PASS frames:", r"^Capture safety waits:",
-    )]
-    image = terminal_frame("Recording from the device", "T3 terminal", recorded)
-    save_scenes(output / "02-record.mp4", [(8, image)], work)
-
-    mixed = lines(source, "mix.log")
-    visible = [match(lines(source / "mix", "status.log"), r"^vsnd-info .*clients=2 ")]
-    visible.extend(match(mixed, f"^PASS {stage}$")
-                   for stage in ("both tones", "lower volume", "mute"))
-    image = mix_frame(source / "mix/out.wav", visible)
-    save_scenes(output / "03-mix.mp4", [(12, image)], work)
-
-    save_scenes(output / "04-recovery.mp4", recovery(lines(source, "T6.log")), work)
-
-    speech = lines(source, "T7.log")
-    scored = [match(speech, rf"^{speaker} recording: WER \d+\.\d+% \(limit 10%\): PASS$")
-              for speaker in ("JFK", "A Poison Tree")]
-    image = terminal_frame("Word error scores", "T7 terminal", scored)
-    save_scenes(output / "05-speech.mp4", [(8, image)], work)
-
-    save_scenes(output / "06-gate.mp4", [(10, gate_frame(table))], work)
-    join_clips(output, tone)
-    for stem, second in STILLS.items():
-        extract_frame(output / f"{stem}.mp4", second, evidence / f"{stem}.png")
-    (evidence / "captions.srt").write_text(captions(), encoding="utf-8")
+    table = gate_rows(source / "gate.txt")
+    events, prompt = read_cast(source / "terminal.cast")
+    marks = json.loads((source / "marks.json").read_text(encoding="utf-8"))
+    shorten_speech_wait(marks, events, prompt)
+    timeline, audio, ranges = cut(read_device(source / "device.wav"), marks)
+    durations = timeline["durations"]
+    samples = array.array("h")
+    for stem, frames in ranges.items():
+        clip_audio = work / "clip.wav"
+        save_audio(clip_audio, audio[stem])
+        save_terminal(output / f"{stem}.mp4",
+                      terminal_frames(events, (prompt + n / FPS for n in frames), CLIPS[stem]), clip_audio)
+        samples.extend(audio[stem])
+    save_gate(output / "06-gate.mp4", gate_frame(table), work, GATE_SECONDS)
+    samples.extend(array.array("h", [0]) * GATE_SECONDS * RATE * 2)
+    joined_audio = work / "joined.wav"
+    save_audio(joined_audio, samples)
+    join_clips(output, durations, joined_audio, work)
+    (output / "timeline.json").write_text(json.dumps(timeline, indent=2) + "\n", encoding="utf-8")
+    for name, (stem, second) in timeline["stills"].items():
+        extract_frame(output / f"{stem}.mp4", second, evidence / f"{name}.png")
+    (evidence / "captions.srt").write_text(captions(durations), encoding="utf-8")
     check(output, evidence)
 
 
@@ -138,6 +162,11 @@ def main():
         for path in evidence.iterdir():
             shutil.copyfile(path, args.evidence / path.name)
             shutil.copyfile(path, args.output / path.name)
+        original = args.output / "source"
+        original.mkdir(exist_ok=True)
+        for name in ("terminal.cast", "device.wav", "marks.json", "gate.txt",
+                     "record-check.txt", "speech-check.txt"):
+            shutil.copyfile(args.recordings / name, original / name)
 
 
 if __name__ == "__main__":
