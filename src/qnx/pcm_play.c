@@ -5,7 +5,10 @@
 
 /* Keep one ring slot available while the device owns two periods. */
 enum { PLAY_DEPTH = 2, PLAY_MIN_PERIODS = PLAY_DEPTH + 1 };
-enum { PLAY_TAIL_NS = 40000000, NS_PER_SECOND = 1000000000 };
+enum {
+    PLAY_TAIL_NS = 40000000, PLAY_RECLAIM_NS = 100000000,
+    PLAY_POLL_NS = 1000000, NS_PER_SECOND = 1000000000
+};
 
 /* The versioned shared memory layout is also used by tools/vsnd-info.c. */
 struct play_counters {
@@ -162,6 +165,7 @@ struct pcm_subchn_context {
     uint64_t message_physical;
     struct play_period periods[PLAY_DEPTH];
     uint64_t stop_deadline;
+    uint64_t next_prepare_log;
     time_t next_completion_log;
     struct play_counters *counters;
     char counters_name[48];
@@ -278,29 +282,49 @@ static int take_period(struct pcm_subchn_context *play, unsigned *index, enum vs
     return EPROTO;
 }
 
-/* RELEASE returns all submitted buffers before its control reply. */
-static int reclaim_tx(struct pcm_subchn_context *play)
-{
-    unsigned index;
-    enum vsnd_status status;
-    int error;
-    do {
-        error = take_period(play, &index, &status);
-    } while (!error);
-    if (error != EAGAIN)
-        return error;
-    for (unsigned i = 0; i < PLAY_DEPTH; ++i)
-        if (play->periods[i].pending)
-            return EIO;
-    return 0;
-}
-
 static uint64_t play_now(void)
 {
     struct timespec now;
     if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return 0;
     return (uint64_t)now.tv_sec * NS_PER_SECOND + now.tv_nsec;
+}
+
+static unsigned pending_periods(const struct pcm_subchn_context *play)
+{
+    unsigned pending = 0;
+    for (unsigned i = 0; i < PLAY_DEPTH; ++i)
+        pending += play->periods[i].pending;
+    return pending;
+}
+
+/* Keep the old buffer until every return is visible on the data queue.
+ * The control reply and the data returns are read from separate queues. */
+static int reclaim_tx(struct pcm_subchn_context *play)
+{
+    const struct timespec pause = { .tv_nsec = PLAY_POLL_NS };
+    uint64_t deadline = 0;
+    for (;;) {
+        unsigned index;
+        enum vsnd_status status;
+        const int error = take_period(play, &index, &status);
+        if (!error)
+            continue;
+        if (error != EAGAIN)
+            return error;
+        if (!pending_periods(play))
+            return 0;
+
+        const uint64_t now = play_now();
+        if (!now)
+            return EIO;
+        if (!deadline)
+            deadline = now + PLAY_RECLAIM_NS;
+        if (now >= deadline)
+            return ETIMEDOUT;
+        if (nanosleep(&pause, NULL) != 0 && errno != EINTR)
+            return errno;
+    }
 }
 
 static int finish_play_tail(struct pcm_subchn_context *play)
@@ -322,19 +346,41 @@ static int finish_play_tail(struct pcm_subchn_context *play)
 }
 
 /* STOP can be followed by a new prepare on the same sound manager handle. */
-static int unprepare(struct pcm_subchn_context *play)
+static int unprepare(struct pcm_subchn_context *play, const char **step)
 {
     struct vsnd_stream *stream = &play->stream;
     /* Keep the output active until the tail has had time to reach it. */
+    *step = "drain/STOP";
     int error = finish_play_tail(play);
-    if (!error && stream->state == VSND_RUNNING)
+    if (!error && stream->state == VSND_RUNNING) {
+        *step = "STOP";
         error = play_request_stop(stream, &play->stop_deadline, false, 0);
-    if (!error && (stream->state == VSND_STOPPED || stream->state == VSND_PREPARED)) {
-        error = vsnd_stream_apply(stream, VSND_RELEASE, NULL);
-        if (!error)
-            error = reclaim_tx(play);
     }
-    return error;
+    if (!error && (stream->state == VSND_STOPPED || stream->state == VSND_PREPARED)) {
+        *step = "RELEASE";
+        error = vsnd_stream_apply(stream, VSND_RELEASE, NULL);
+    }
+    if (error)
+        return error;
+
+    /* A prior RELEASE may have succeeded while some returns were still pending. */
+    *step = "reclaim";
+    return reclaim_tx(play);
+}
+
+static void log_prepare_error(struct pcm_subchn_context *play, const char *step, int error)
+{
+    static const char *const states[] = {
+        [VSND_IDLE] = "idle", [VSND_CONFIGURED] = "configured",
+        [VSND_PREPARED] = "prepared", [VSND_RUNNING] = "running", [VSND_STOPPED] = "stopped"
+    };
+    const uint64_t now = play_now();
+    if (now < play->next_prepare_log)
+        return;
+    play->next_prepare_log = now + UINT64_C(5) * NS_PER_SECOND;
+    ado_error_fmt("vsnd: playback prepare step=%s error=%d state=%s stream=%u inflight=%u pending=%u guard=%u",
+                  step, error, states[play->stream.state], play->stream.id, play->stream.inflight,
+                  pending_periods(play), (unsigned)(play->stop_deadline != 0));
 }
 
 static const struct {
@@ -410,9 +456,8 @@ static int32_t release(HW_CONTEXT_T *hw, struct pcm_subchn_context *play)
 {
     (void)hw;
     pthread_mutex_lock(play->lock);
-    int error = unprepare(play);
-    if (!error)
-        error = reclaim_tx(play);
+    const char *step;
+    int error = unprepare(play, &step);
     if (!error && play->subchn) {
         /* A failed PREPARE leaves an offer with no outstanding transfers. */
         if (play->stream.state == VSND_CONFIGURED)
@@ -428,12 +473,19 @@ static int32_t prepare(HW_CONTEXT_T *hw, struct pcm_subchn_context *play)
 {
     (void)hw;
     pthread_mutex_lock(play->lock);
-    int error = unprepare(play);
-    if (!error && play->stream.state == VSND_IDLE)
+    const char *step;
+    int error = unprepare(play, &step);
+    if (!error && play->stream.state == VSND_IDLE) {
+        step = "SET_PARAMS";
         error = vsnd_stream_apply(&play->stream, VSND_CONFIGURE, &play->params);
-    if (!error)
+    }
+    if (!error) {
+        step = "PREPARE";
         error = vsnd_stream_apply(&play->stream, VSND_PREPARE, NULL);
-    if (!error)
+    }
+    if (error)
+        log_prepare_error(play, step, error);
+    else
         play_count_prepare(play->counters, &play->params, rates[play->params.rate].hz);
     pthread_mutex_unlock(play->lock);
     return error;
@@ -552,9 +604,9 @@ static void *play_worker(void *context)
          * while running. Only a returned buffer can advance playback. */
         struct timespec deadline;
         clock_gettime(CLOCK_MONOTONIC, &deadline);
-        deadline.tv_nsec += 1000000;
-        if (deadline.tv_nsec >= 1000000000) {
-            deadline.tv_nsec -= 1000000000;
+        deadline.tv_nsec += PLAY_POLL_NS;
+        if (deadline.tv_nsec >= NS_PER_SECOND) {
+            deadline.tv_nsec -= NS_PER_SECOND;
             ++deadline.tv_sec;
         }
         pthread_cond_clockwait(&play->wake, play->lock, CLOCK_MONOTONIC, &deadline);
