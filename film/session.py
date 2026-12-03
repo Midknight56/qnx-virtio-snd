@@ -198,7 +198,37 @@ class Session:
         self.command(f"{PLAYER} /tmp/speech-readback.wav", b"Playing WAVE", timeout=35)
         self.end_section("05-speech", 1)
 
-    def record(self):
+    def show_chime(self):
+        def at(second):
+            time.sleep(max(0, second - self.elapsed()))
+
+        at(0.6)
+        boot = self.command("pidin info | sed -n 's/.*BootTime:/Boot time: /p'")
+        if not any(row.startswith(b"Boot time: ") and row[11:].strip() for row in boot.splitlines()):
+            raise ValueError("Boot time is missing from the terminal")
+        self.command("cat /var/log/chime-start.log")
+        # A clean startup can leave the log empty. Show its presence and the boot hook.
+        self.command("ls -l /var/log/chime-start.log")
+        self.command("sed -n '2p' /system/etc/startup/post_startup.sh",
+                     b"/bin/sh /etc/startup/start_chimed.sh")
+        nodes = self.command("ls -l /dev/chime /dev/snd/pcmC0D0p")
+        if not any(row.split()[2:4] == [b"root", b"51700"] and row.endswith(b"/dev/snd/pcmC0D0p")
+                   for row in nodes.splitlines()):
+            raise ValueError("Boot playback access is missing from the terminal")
+        threads = self.command("pidin -p chimed -F '%a %b %20n %p'")
+        if not any(b"chimed" in row and b"40f" in row.lower().split()
+                   for row in threads.splitlines()):
+            raise ValueError("Chime playback priority is missing from the terminal")
+        at(5.25)
+        self.command(r"printf 'ding\n' > /dev/chime")
+        at(9.25)
+        self.command("chime seatbelt && /tmp/probe pause && chime warn")
+        at(14.25)
+        self.command("sudo -u qnxuser /tmp/probe deny",
+                     b"PASS direct and library playback opens refused for another user")
+        at(18.4)
+
+    def record(self, mode):
         # The guest helper uses a noninteractive connection. Open its assigned
         # port with a real terminal for this one recorded shell.
         remote = "sudo -S -p 'Guest sign in: ' env ENV=/dev/null TERM=dumb PS1='QNX# ' ksh -i"
@@ -218,11 +248,14 @@ class Session:
                     self.receive(30)
                     self.start = time.monotonic()
                     self.audio_at_prompt = self.audio_position()
-                    self.show_opening()
-                    self.show_record()
-                    self.show_mix()
-                    self.show_recovery()
-                    self.show_speech()
+                    if mode == "chime":
+                        self.show_chime()
+                    else:
+                        self.show_opening()
+                        self.show_record()
+                        self.show_mix()
+                        self.show_recovery()
+                        self.show_speech()
                     os.write(self.terminal, b"exit\n")
                     recorder.wait(timeout=10)
                     if recorder.returncode:
@@ -249,7 +282,10 @@ def main():
     parser.add_argument("port")
     parser.add_argument("work", type=Path)
     parser.add_argument("recordings", type=Path)
-    Session(**vars(parser.parse_args())).record()
+    parser.add_argument("mode", choices=("live", "chime"), default="live", nargs="?")
+    args = vars(parser.parse_args())
+    mode = args.pop("mode")
+    Session(**args).record(mode)
 
 
 if __name__ == "__main__":

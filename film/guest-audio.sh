@@ -5,6 +5,7 @@ set -euo pipefail
 source tests/target/guest.sh
 name=$1
 recordings=$2
+mode=${3:-live}
 work=$(mktemp -d -t vsnd-film-audio.XXXXXXXX)
 pids=()
 cleanup() {
@@ -46,10 +47,54 @@ for ((i=0; i<50; ++i)); do
 done
 pactl --server="$server" info >/dev/null
 
-guest_up -- \
-    -audiodev "pa,id=snd0,server=$server,in.name=source.monitor,out.name=recording,in.frequency=48000,in.channels=2,in.format=s16,in.latency=20000,out.frequency=48000,out.channels=2,out.format=s16,out.latency=20000" \
-    -device virtio-sound-pci,audiodev=snd0 \
-    -qmp "unix:$work/monitor,server=on,wait=off"
+audio=(-audiodev "pa,id=snd0,server=$server,in.name=source.monitor,out.name=recording,in.frequency=48000,in.channels=2,in.format=s16,in.latency=20000,out.frequency=48000,out.channels=2,out.format=s16,out.latency=20000"
+       -device virtio-sound-pci,audiodev=snd0)
+
+record_take() {
+    parec --server="$server" --device=recording.monitor --raw --format=s16le --rate=48000 \
+        --channels=2 --latency-msec=20 >"$work/device.raw" 2>"$recordings/audio-capture.log" &
+    pids+=("$!")
+    for ((i=0; i<50; ++i)); do
+        [[ -s $work/device.raw ]] && break
+        sleep 0.1
+    done
+    test -s "$work/device.raw"
+    local port result=0
+    port=$("${QVM[@]}" info "$name" | sed -n 's/^ssh_port=\([0-9]*\) .*/\1/p')
+    echo 'Recording the guest terminal and device sound.'
+    python3 -B "$FILM_REPO/film/session.py" "$name" "$port" "$work" "$recordings" "$mode" || result=$?
+    kill "${pids[-1]}"
+    wait "${pids[-1]}" || true
+    unset 'pids[-1]'
+    ffmpeg -v error -y -f s16le -ar 48000 -ac 2 -i "$work/device.raw" -c:a pcm_s16le "$recordings/device.wav"
+    return "$result"
+}
+
+if [[ $mode == chime ]]; then
+    qcc -Vgcc_ntox86_64 -std=gnu11 -Wall -Wextra -Werror tests/target/t9-chime-probe.c \
+        -lasound -o "$work/probe"
+    echo 'Installing the chime service on a fresh guest.'
+    guest_up -- -no-reboot -audiodev none,id=snd0 -device virtio-sound-pci,audiodev=snd0
+    bash scripts/deploy.sh "$name" --chime >"$recordings/deploy.log" 2>&1
+    echo 'Rebooting with the chime service installed.'
+    "${QVM[@]}" sudo "$name" 'on -d sh -c "sleep 1; shutdown -q" </dev/null >/dev/null 2>&1'
+    for ((i=0; i<15; ++i)); do
+        guest_active "$name" || break
+        sleep 1
+    done
+    if guest_active "$name"; then
+        echo 'The recording guest is still active before the next boot.' >&2
+        exit 1
+    fi
+    guest_down
+    guest_up --keep -- "${audio[@]}"
+    "${QVM[@]}" ssh "$name" 'waitfor /dev/chime 15 && waitfor /dev/name/local/chimed 5'
+    "${QVM[@]}" put "$name" "$work/probe" /tmp
+    record_take
+    exit
+fi
+
+guest_up -- "${audio[@]}" -qmp "unix:$work/monitor,server=on,wait=off"
 
 echo 'Preparing the fresh guest and speech fixture.'
 dll=sndrv-ctrl-virtio_snd.so
@@ -94,17 +139,4 @@ ffmpeg -v error -i "$work/jfk.wav" -af apad=pad_dur=0.5 -ar 48000 -ac 2 -c:a pcm
 
 pacat --server="$server" --device=source --playback --file-format=wav --latency-msec=60 "$work/input.wav" &
 pids+=("$!")
-parec --server="$server" --device=recording.monitor --raw --format=s16le --rate=48000 \
-    --channels=2 --latency-msec=20 >"$work/device.raw" 2>"$recordings/audio-capture.log" &
-pids+=("$!")
-for ((i=0; i<50; ++i)); do
-    [[ -s $work/device.raw ]] && break
-    sleep 0.1
-done
-test -s "$work/device.raw"
-port=$("${QVM[@]}" info "$name" | sed -n 's/^ssh_port=\([0-9]*\) .*/\1/p')
-echo 'Recording the guest terminal and device sound.'
-python3 -B "$FILM_REPO/film/session.py" "$name" "$port" "$work" "$recordings"
-kill "${pids[-1]}"
-wait "${pids[-1]}" || true
-ffmpeg -v error -y -f s16le -ar 48000 -ac 2 -i "$work/device.raw" -c:a pcm_s16le "$recordings/device.wav"
+record_take

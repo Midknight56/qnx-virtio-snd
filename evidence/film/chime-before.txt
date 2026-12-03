@@ -1,0 +1,16 @@
+test_chime_follows_recovery_with_four_caption_blocks (test_chime.ChimeScene.test_chime_follows_recovery_with_four_caption_blocks) ... FAIL
+test_complete_seatbelt_tone_is_rejected (test_chime.ChimeScene.test_complete_seatbelt_tone_is_rejected) ... ERROR
+test_expected_tones (test_chime.ChimeScene.test_expected_tones) ... ERROR
+test_missing_warning_is_rejected (test_chime.ChimeScene.test_missing_warning_is_rejected) ... ERROR
+test_wrong_pitch_is_rejected (test_chime.ChimeScene.test_wrong_pitch_is_rejected) ... ERROR
+AttributeError: module 'check' has no attribute 'check_chime_sound'
+AttributeError: module 'check' has no attribute 'check_chime_sound'
+AttributeError: module 'check' has no attribute 'check_chime_sound'
+AttributeError: module 'check' has no attribute 'check_chime_sound'
+AssertionError: Lists differ: [] != ['07-chime']
+Ran 5 tests in 0.013s
+FAILED (failures=1, errors=4)
+test_short_encoding_artifact_does_not_count_as_a_tone (test_chime.ChimeScene.test_short_encoding_artifact_does_not_count_as_a_tone) ... ERROR
+TypeError: check_chime_sound() got an unexpected keyword argument 'compressed'
+Ran 6 tests in 0.148s
+FAILED (errors=1)
