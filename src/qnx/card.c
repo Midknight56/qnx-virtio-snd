@@ -32,12 +32,16 @@ struct pcm_offer_reply {
     struct vsnd_pcm_info offer;
 };
 
+/* Virtio 1.2 5.14.5.1: the event queue holds empty buffers the device can write events into. */
+enum { VSND_EVENT_SLOTS = 8 };
+
 struct control_buffer {
     union {
         struct vsnd_query query;
         struct vsnd_pcm_set_params params;
     } request;
     struct pcm_offer_reply reply;
+    struct vsnd_event events[VSND_EVENT_SLOTS];
 };
 
 struct hw_context {
@@ -59,6 +63,10 @@ struct hw_context {
     bool stream_pending;
     bool stream_stopping;
     bool stream_thread_started;
+    /* Event queue state; the interrupt thread owns it under irq_lock once attached. */
+    unsigned event_slots;
+    unsigned events_seen;
+    unsigned events_bad;
 };
 
 static pthread_mutex_t card_list_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -199,8 +207,59 @@ static int start_queues(HW_CONTEXT_T *hw)
             return error;
         if (actual < minimum[q])
             return ENOSPC;
+        if (q == VSND_EVENTQ)
+            hw->event_slots = actual < VSND_EVENT_SLOTS ? actual : VSND_EVENT_SLOTS;
     }
     return vsnd_ready(hw->transport);
+}
+
+static int post_event(HW_CONTEXT_T *hw, unsigned slot)
+{
+    memset(&hw->control->events[slot], 0, sizeof hw->control->events[slot]);
+    const struct vsnd_segment segment = {
+        hw->control_physical + offsetof(struct control_buffer, events) +
+            slot * sizeof hw->control->events[0],
+        sizeof hw->control->events[0], true
+    };
+    return vsnd_add(hw->transport, VSND_EVENTQ, &segment, 1, &hw->control->events[slot]);
+}
+
+/* Fill the event queue once the device is ready. The caller holds irq_lock. */
+static int post_events(HW_CONTEXT_T *hw)
+{
+    for (unsigned slot = 0; slot < hw->event_slots; ++slot) {
+        int error = post_event(hw, slot);
+        if (error)
+            return error;
+    }
+    return vsnd_notify(hw->transport, VSND_EVENTQ);
+}
+
+/* Read each event the device wrote and give its buffer back. The caller holds irq_lock.
+ * No stream depends on events: playback and capture follow their own used rings. */
+static void drain_events(HW_CONTEXT_T *hw)
+{
+    bool returned = false;
+    void *cookie;
+    uint32_t written;
+    while (vsnd_used(hw->transport, VSND_EVENTQ, &cookie, &written) == 0) {
+        const struct vsnd_event *first = hw->control->events;
+        const struct vsnd_event *event = cookie;
+        if (event < first || event >= first + hw->event_slots) {
+            ++hw->events_bad;
+            continue;
+        }
+        enum vsnd_event_code code;
+        uint32_t data;
+        if (vsnd_parse_event(event, written, &code, &data) == 0)
+            ++hw->events_seen;
+        else
+            ++hw->events_bad;
+        if (post_event(hw, (unsigned)(event - first)) == 0)
+            returned = true;
+    }
+    if (returned)
+        vsnd_notify(hw->transport, VSND_EVENTQ);
 }
 
 static int map_control(HW_CONTEXT_T *hw)
@@ -324,6 +383,8 @@ static void card_irq(void *context, unsigned causes)
     if (!(causes & 1u))
         return;
     pthread_mutex_lock(&hw->irq_lock);
+    if (hw->irq_attached)
+        drain_events(hw);
     pthread_cond_signal(&hw->control_wake);
     /* Stream wakes may need locks held by the caller waiting for a reply. */
     if (atomic_load(&hw->streams_ready)) {
@@ -437,6 +498,12 @@ int32_t card_dll_init(HW_CONTEXT_T **hwc, ado_card_t *card)
         hw->irq_attached = !error;
     }
     if (!error) {
+        stage = "event buffers";
+        pthread_mutex_lock(&hw->irq_lock);
+        error = post_events(hw);
+        pthread_mutex_unlock(&hw->irq_lock);
+    }
+    if (!error) {
         ado_card_set_shortname(card, "Virtio Sound");
         ado_card_set_longname(card, "Virtio Sound PCI", 0);
         *hwc = hw;
@@ -456,6 +523,8 @@ int32_t card_dll_init(HW_CONTEXT_T **hwc, ado_card_t *card)
         return -1;
     }
     atomic_store(&hw->streams_ready, true);
+    /* Logged before the counts line, which the start up check waits for. */
+    slogf(_SLOG_SETCODE(_SLOGC_AUDIO, 0), _SLOG_INFO, "vsnd: event buffers=%u", hw->event_slots);
     slogf(_SLOG_SETCODE(_SLOGC_AUDIO, 0), _SLOG_INFO,
           "vsnd: jacks=%" PRIu32 " streams=%" PRIu32 " chmaps=%" PRIu32,
           counts.jacks, counts.streams, counts.chmaps);

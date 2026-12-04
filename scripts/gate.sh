@@ -15,7 +15,11 @@ skeleton() (
     for ((i=0; i<10; ++i)); do
         if counts=$("${QVM[@]}" sudo "$name" slog2info | grep -Eo 'vsnd: jacks=[0-9]+ streams=[0-9]+ chmaps=[0-9]+' | tail -1) && [[ -n $counts ]]; then
             echo "$counts"
-            [[ $counts == 'vsnd: jacks=0 streams=2 chmaps=0' ]]
+            [[ $counts == 'vsnd: jacks=0 streams=2 chmaps=0' ]] || return 1
+            # Virtio 1.2 5.14.5.1: the driver posts empty event buffers at start up.
+            events=$("${QVM[@]}" sudo "$name" slog2info | grep -Eo 'vsnd: event buffers=[0-9]+' | tail -1)
+            echo "${events:-event buffer record missing}"
+            [[ $events =~ ^vsnd:\ event\ buffers=[1-9][0-9]*$ ]]
             return $?
         fi
         sleep 1

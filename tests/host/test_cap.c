@@ -186,6 +186,11 @@ struct vsnd_transport {
     bool reject_stop, playback_quiet, reset, closed, capture_records_freed;
     vsnd_irq_fn irq;
     void *irq_context;
+    /* Event queue: buffers the driver has posted and not had back. */
+    void *event_cookies[16];
+    uint64_t event_physical[16];
+    unsigned events_posted, event_adds, event_notifies;
+    int event_ready;
 };
 
 struct fixture {
@@ -245,6 +250,17 @@ int vsnd_add(struct vsnd_transport *transport, enum vsnd_queue queue,
         transport->control_written = transport->short_control ? 0 : segments[1].bytes;
         return 0;
     }
+    if (queue == VSND_EVENTQ) {
+        /* Virtio 1.2 5.14.5.1: empty device writable buffers of at least one event. */
+        REQUIRE(count == 1 && segments[0].device_writes);
+        REQUIRE(segments[0].bytes >= sizeof(struct vsnd_event));
+        REQUIRE(transport->events_posted < 16);
+        transport->event_cookies[transport->events_posted] = cookie;
+        transport->event_physical[transport->events_posted] = segments[0].physical;
+        ++transport->events_posted;
+        ++transport->event_adds;
+        return 0;
+    }
     CHECK(queue == VSND_RXQ);
     CHECK(count == 3);
     CHECK(transport->cookie == NULL);
@@ -265,6 +281,21 @@ int vsnd_used(struct vsnd_transport *transport, enum vsnd_queue queue,
         *cookie = transport->control_cookie;
         *written = transport->control_written;
         transport->control_cookie = NULL;
+        return 0;
+    }
+    if (queue == VSND_EVENTQ) {
+        if (transport->event_ready < 0)
+            return EAGAIN;
+        const unsigned slot = (unsigned)transport->event_ready;
+        REQUIRE(slot < transport->events_posted);
+        *cookie = transport->event_cookies[slot];
+        *written = sizeof(struct vsnd_event);
+        for (unsigned i = slot + 1; i < transport->events_posted; ++i) {
+            transport->event_cookies[i - 1] = transport->event_cookies[i];
+            transport->event_physical[i - 1] = transport->event_physical[i];
+        }
+        --transport->events_posted;
+        transport->event_ready = -1;
         return 0;
     }
     CHECK(queue == VSND_RXQ);
@@ -353,6 +384,7 @@ int vsnd_reset(struct vsnd_transport *transport)
     REQUIRE(transport->control_calls == (transport->reject_stop ? 4u : 5u));
     REQUIRE((transport->cookie != NULL) == transport->reject_stop);
     transport->cookie = NULL;
+    transport->events_posted = 0;
     transport->reset = true;
     return 0;
 }
@@ -374,7 +406,10 @@ bool vsnd_needs_reset(struct vsnd_transport *transport) { REQUIRE(transport == &
 
 int vsnd_notify(struct vsnd_transport *transport, enum vsnd_queue queue)
 {
-    REQUIRE(transport == &test_transport && (queue == VSND_CONTROLQ || queue == VSND_RXQ));
+    REQUIRE(transport == &test_transport &&
+            (queue == VSND_CONTROLQ || queue == VSND_RXQ || queue == VSND_EVENTQ));
+    if (queue == VSND_EVENTQ)
+        ++transport->event_notifies;
     return 0;
 }
 
@@ -443,7 +478,9 @@ static int wait_for(sem_t *sem)
 
 static int check_card_capture(bool reject_stop)
 {
-    test_transport = (struct vsnd_transport){ .reject_stop = reject_stop, .delay_control = true };
+    test_transport = (struct vsnd_transport){
+        .reject_stop = reject_stop, .delay_control = true, .event_ready = -1,
+    };
     test_playback.wakes = 0;
     CHECK(sem_init(&pump_waiting, 0, 0) == 0);
     CHECK(sem_init(&period_done, 0, 0) == 0);
@@ -454,6 +491,9 @@ static int check_card_capture(bool reject_stop)
     if (initialized)
         fprintf(stderr, "Card registration returned %s\n", strerror(errno));
     CHECK(initialized == 0);
+    const unsigned posted = test_transport.events_posted;
+    CHECK(posted >= 1 && test_transport.event_notifies >= 1);
+    puts("PASS: card setup posts empty event buffers and tells the device");
     CHECK(test_transport.control_polls == 0);
     CHECK(test_transport.control_waits == 2 && test_transport.acked == 1);
     puts("PASS: card setup receives delayed control replies by interrupt");
@@ -492,6 +532,27 @@ static int check_card_capture(bool reject_stop)
     CHECK(wait_for(&period_done) == 0);
     CHECK(callbacks.position(hw, channel, &params, NULL) == PERIOD);
 
+    /* The device writes an underrun event into the first posted buffer. */
+    struct vsnd_event *event = (void *)(uintptr_t)test_transport.event_physical[0];
+    void *returned = test_transport.event_cookies[0];
+    event->hdr.code = vsnd_put32(VSND_EVT_PCM_XRUN);
+    event->data = vsnd_put32(STREAM_ID);
+    const unsigned adds = test_transport.event_adds;
+    test_transport.event_ready = 0;
+    test_transport.irq(test_transport.irq_context, 1);
+    CHECK(test_transport.event_ready == -1);
+    CHECK(test_transport.event_adds == adds + 1 && test_transport.events_posted == posted);
+    CHECK(test_transport.event_cookies[posted - 1] == returned);
+    CHECK(hw->events_seen == 1 && hw->events_bad == 0);
+    /* A code the spec does not define is counted and its buffer still goes back. */
+    event = (void *)(uintptr_t)test_transport.event_physical[0];
+    event->hdr.code = vsnd_put32(0x7777);
+    test_transport.event_ready = 0;
+    test_transport.irq(test_transport.irq_context, 1);
+    CHECK(test_transport.event_adds == adds + 2 && test_transport.events_posted == posted);
+    CHECK(hw->events_seen == 1 && hw->events_bad == 1);
+    puts("PASS: each event is read and its buffer goes back to the device");
+
     REQUIRE(pthread_mutex_lock(&cap->lock) == 0);
     REQUIRE(pthread_mutex_lock(&hw->lock) == 0);
     test_transport.delay_control = true;
@@ -526,6 +587,7 @@ static int check_card_capture(bool reject_stop)
     manager_tearing_down = true;
     CHECK(card_dll_destroy(hw) == 0 && !test_transport.irq);
     CHECK(test_transport.reset && test_transport.closed && test_transport.capture_records_freed);
+    CHECK(test_transport.events_posted == 0);
     CHECK(card.capture->buffer_live == reject_stop);
     CHECK(test_transport.control_polls == (reject_stop ? 1u : 0u));
     if (reject_stop)
@@ -611,6 +673,7 @@ static void close_input(struct fixture *f)
 int main(void)
 {
     CHECK(check_card_capture(false) == 0);
+    /* This setup runs after the first card's device reset and must post the buffers again. */
     CHECK(check_card_capture(true) == 0);
     struct fixture f = {0};
     f.rx.transport = &f.transport;

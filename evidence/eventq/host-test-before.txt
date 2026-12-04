@@ -1,0 +1,12 @@
+== build as written
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_cap.c ../../src/core/vsnd_proto.c ../../src/core/vsnd_stream.c fake_device.c -o ../../build/host/test_cap
+test_cap.c:546:13: error: ‘HW_CONTEXT_T’ {aka ‘struct hw_context’} has no member named ‘events_seen’
+test_cap.c:546:37: error: ‘HW_CONTEXT_T’ {aka ‘struct hw_context’} has no member named ‘events_bad’
+test_cap.c:553:13: error: ‘HW_CONTEXT_T’ {aka ‘struct hw_context’} has no member named ‘events_seen’
+test_cap.c:553:37: error: ‘HW_CONTEXT_T’ {aka ‘struct hw_context’} has no member named ‘events_bad’
+build exit=2
+== run with the two counter checks left out, to see the behaviour today
+build exit=0
+test_cap_nocount.c:495: posted >= 1 && test_transport.event_notifies >= 1
+test_cap_nocount.c:673: check_card_capture(false) == 0
+run exit=1

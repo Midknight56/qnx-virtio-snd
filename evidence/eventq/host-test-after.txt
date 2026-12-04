@@ -1,0 +1,26 @@
+PASS: card setup posts empty event buffers and tells the device
+PASS: card setup receives delayed control replies by interrupt
+PASS: each event is read and its buffer goes back to the device
+PASS: control reply arrives while the stream locks are held
+PASS: short replies and missing interrupts keep the control error codes
+PASS: card capture releases the stream and leaves the registered device to the manager
+PASS: card setup posts empty event buffers and tells the device
+PASS: card setup receives delayed control replies by interrupt
+PASS: each event is read and its buffer goes back to the device
+PASS: control reply arrives while the stream locks are held
+PASS: control uses a short poll after interrupt detach
+PASS: card reset and capture cleanup after a rejected stop
+PASS: capture chain, wrap, short return, flush and reopen
+check-cap exit=0
+28
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_foundation.c ../../src/core/vsnd_proto.c ../../src/core/vsnd_stream.c fake_device.c -o ../../build/host/test_foundation
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_proto.c ../../src/core/vsnd_proto.c ../../src/core/vsnd_stream.c fake_device.c -o ../../build/host/test_proto
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_stream.c ../../src/core/vsnd_proto.c ../../src/core/vsnd_stream.c fake_device.c -o ../../build/host/test_stream
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_transport.c ../../src/core/vsnd_proto.c ../../src/core/vsnd_stream.c fake_device.c -o ../../build/host/test_transport
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_play.c ../../src/core/vsnd_proto.c ../../src/core/vsnd_stream.c fake_device.c -o ../../build/host/test_play
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic -Istubs -pthread -ffunction-sections -fdata-sections \
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_mixer.c ../../src/core/vsnd_proto.c ../../src/core/vsnd_stream.c fake_device.c -o ../../build/host/test_mixer
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_target.c ../../src/core/vsnd_proto.c ../../src/core/vsnd_stream.c fake_device.c -o ../../build/host/test_target
+gcc -I../../src/core -I../../src/qnx -std=c11 -Wall -Wextra -Werror -pedantic test_listen.c ../../src/core/vsnd_proto.c ../../src/core/vsnd_stream.c fake_device.c -o ../../build/host/test_listen
+PASS: playback counters keep totals across prepares and count returned errors
+all host tests exit=0
