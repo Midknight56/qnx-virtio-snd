@@ -34,7 +34,7 @@ The gate starts and stops its own guests. It runs without a window and routes au
 
 ## Check it
 
-- The full run covers startup, playback, recording, mixing, repeated use, recovery, speech, warning chimes and prepare after drain. Two playback clients passed in 16 of 18 runs on this commit; both misses came with 9 or more guests running. [Full test run](evidence/gate-1a2f4a0.md)
+- The full run covers startup, playback, recording, mixing, repeated use, recovery, speech, warning chimes and prepare after drain. Two playback clients passed in 20 of 20 runs of a later series on QEMU test machines, with the second client started once the first was playing, the way a product starts its sound clients. [Two clients, 20 runs](evidence/t4-series-2.md) An earlier full run, which started both clients at the same moment, passed 16 of 18; both misses came with 9 or more guests running. [Full test run](evidence/gate-1a2f4a0.md)
 - The recovery test stops a player, restarts the sound service and checks that a device reset happened. [Recovery results](evidence/5-N.md)
 - The repeat and format checks verify the recorded audio. [Repeat results](evidence/5-O.md) · [Format results](evidence/5-O4.md)
 - The speech results include source links for the recordings. [Speech results](evidence/t7-speech.md)

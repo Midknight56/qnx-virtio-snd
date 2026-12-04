@@ -1,0 +1,31 @@
+A 1 rc=0 
+A 2 rc=0 
+A 3 rc=0 
+A 4 rc=0 
+A 5 rc=0 
+A 6 rc=0 
+A 7 rc=0 
+A 8 rc=0 
+A 9 rc=0 
+A 10 rc=0 
+A 11 rc=0 
+A 12 rc=0 
+A 13 rc=0 
+A 14 rc=0 
+A 15 rc=0 
+B 1 rc=0,0  |  | vsnd-info 0.1 counters submitted=8004 returned_ok=8004 returned_error=0 dma_interrupts=8004 prepares=16 bytes_submitted=49176576 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+B 2 rc=0,0  |  | vsnd-info 0.1 counters submitted=8508 returned_ok=8508 returned_error=0 dma_interrupts=8508 prepares=17 bytes_submitted=52273152 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+B 3 rc=0,0  |  | vsnd-info 0.1 counters submitted=9012 returned_ok=9012 returned_error=0 dma_interrupts=9012 prepares=18 bytes_submitted=55369728 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+B 4 rc=0,0  |  | vsnd-info 0.1 counters submitted=9516 returned_ok=9516 returned_error=0 dma_interrupts=9516 prepares=19 bytes_submitted=58466304 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+B 5 rc=0,0  |  | vsnd-info 0.1 counters submitted=10020 returned_ok=10020 returned_error=0 dma_interrupts=10020 prepares=20 bytes_submitted=61562880 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+B 6 rc=0,0  |  | vsnd-info 0.1 counters submitted=10524 returned_ok=10524 returned_error=0 dma_interrupts=10524 prepares=21 bytes_submitted=64659456 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+B 7 rc=0,0  |  | vsnd-info 0.1 counters submitted=11028 returned_ok=11028 returned_error=0 dma_interrupts=11028 prepares=22 bytes_submitted=67756032 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+B 8 rc=0,0  |  | vsnd-info 0.1 counters submitted=11531 returned_ok=11531 returned_error=0 dma_interrupts=11531 prepares=23 bytes_submitted=70846464 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+B 9 rc=0,0  |  | vsnd-info 0.1 counters submitted=12035 returned_ok=12035 returned_error=0 dma_interrupts=12035 prepares=24 bytes_submitted=73943040 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+B 10 rc=0,0  |  | vsnd-info 0.1 counters submitted=12539 returned_ok=12539 returned_error=0 dma_interrupts=12539 prepares=25 bytes_submitted=77039616 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+B 11 rc=0,0  |  | vsnd-info 0.1 counters submitted=13042 returned_ok=13042 returned_error=0 dma_interrupts=13042 prepares=26 bytes_submitted=80130048 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+B 12 rc=0,0  |  | vsnd-info 0.1 counters submitted=13546 returned_ok=13546 returned_error=0 dma_interrupts=13546 prepares=27 bytes_submitted=83226624 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+B 13 rc=0,0  |  | vsnd-info 0.1 counters submitted=14050 returned_ok=14050 returned_error=0 dma_interrupts=14050 prepares=28 bytes_submitted=86323200 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+B 14 rc=0,0  |  | vsnd-info 0.1 counters submitted=14554 returned_ok=14554 returned_error=0 dma_interrupts=14554 prepares=29 bytes_submitted=89419776 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+B 15 rc=0,0  |  | vsnd-info 0.1 counters submitted=15058 returned_ok=15058 returned_error=0 dma_interrupts=15058 prepares=30 bytes_submitted=92516352 device_rate=48000 period_bytes=6144 period_frames=768 buffer_frames=2304
+PROBE9END
