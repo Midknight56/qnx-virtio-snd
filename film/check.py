@@ -28,7 +28,7 @@ CLIPS = {
     "01-tone": "The driver loads on a fresh boot. Hear its first tone.",
     "02-record": "The driver records a tone from the sound device.",
     "03-mix": "The driver plays two tones together, lowers the volume and mutes both.",
-    "04-recovery": "Sound comes back after the player stops, the service restarts and the device resets.",
+    "04-recovery": "Sound comes back after the test stops the player, restarts the service and resets the device.",
     CHIME_STEM: CHIME_STEPS[0][1],
     "05-speech": "The test checks the recorded words, then plays the recording back.",
     "06-gate": "All eleven checks passed in a fresh run.",

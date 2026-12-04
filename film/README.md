@@ -10,7 +10,7 @@ The live clips were recorded from main commit `da3d560`. The review film runs fo
 | `01-tone.mp4` | A fresh guest loads the driver and plays a tone. |
 | `02-record.mp4` | The driver records a tone sent from a private input. The file check confirms the sample count and pitch. |
 | `03-mix.mp4` | The guest plays two tones at once. The clip carries both tones at full volume, both at lower volume, and then silence after mute. |
-| `04-recovery.mp4` | A new tone plays after the player stops, the sound service restarts and the device resets. |
+| `04-recovery.mp4` | A new tone plays after the test stops the player, restarts the sound service and resets the device. |
 | `05-speech.mp4` | The test compares the words in the recording with the original words. The guest displays the score and plays back the recording. |
 | `06-gate.mp4` | The full film closes with eleven results from one fresh run and the recorded commit. |
 

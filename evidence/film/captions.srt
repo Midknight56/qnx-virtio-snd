@@ -28,7 +28,7 @@ The driver plays two tones together, lowers the volume and mutes both.
 
 8
 00:00:45,000 --> 00:01:09,000
-Sound comes back after the player stops, the service restarts and the device resets.
+Sound comes back after the test stops the player, restarts the service and resets the device.
 
 9
 00:01:09,000 --> 00:01:40,000

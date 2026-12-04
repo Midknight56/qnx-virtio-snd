@@ -7,7 +7,7 @@ A sound driver for QNX guests on QEMU. Apps play, record and share sound through
 
 **Technological Implementation.** The driver plays and records through QEMU's virtio sound device and loads as a normal QNX sound card. In the strict timing run, where any underrun fails the test, all 1000 open, play, stop and close cycles passed. [Check it](../../evidence/gate-strict-quiet.md)
 
-**Design.** The driver serves the virtio sound device, the sound device made for virtual machines that hypervisor and QEMU guests use. It needs no emulated sound chip or codec, and it is in the same virtio family as the network and random number devices the guest already uses. One config file loads the card, and standard players and recorders use it unchanged. The card offers 2 streams, one to play and one to record, and it comes back after a player is killed, the sound service restarts or the device resets. [Check it](../../evidence/5-N.md)
+**Design.** The driver serves the virtio sound device, the sound device made for virtual machines that hypervisor and QEMU guests use. It needs no emulated sound chip or codec, and it is in the same virtio family as the network and random number devices the guest already uses. One config file loads the card, and standard players and recorders use it unchanged. The card offers 2 streams, one to play and one to record, and it comes back after a test kills a player, restarts the sound service or resets the device. [Check it](../../evidence/5-N.md)
 
 **Potential Impact.** The user is a QNX cluster or infotainment software lead who tests car sound in a QEMU guest before the hardware is ready, as QNX itself advises. QNX software runs in more than 275 million vehicles, a count made by Counterpoint Research. In the SDP quick start guest in QEMU, chimes, warnings and voice prompts now play and record. [Check it](../../evidence/problem-size.md)
 
@@ -23,7 +23,7 @@ QNX advises teams to "decouple software under development from the embedded syst
 
 The driver joins the QNX sound service as one card. It plays and records sound, and two programs can play at once with volume and mute. A small status tool shows the card, its streams and how many periods each client played. [Status tool](../../tools/vsnd-info.c) [Config](../../conf/io_snd_virtio.conf)
 
-The card comes back on its own when a player is killed or the sound service restarts. When the device resets, the driver stops capture, resets the device and starts clean. [Recovery results](../../evidence/5-N.md)
+The card comes back on its own when a test kills a player or restarts the sound service. When the device resets, the driver stops capture, resets the device and starts clean. [Recovery results](../../evidence/5-N.md)
 
 ## How it was built
 
@@ -69,6 +69,6 @@ Sound for QNX in QEMU in 10 minutes [`codelab/sound-for-qnx-in-qemu-in-10-minute
 - 0:18 The driver loads on a fresh boot. Hear its first tone.
 - 0:28 The driver records a tone from the sound device.
 - 0:36 The driver plays two tones together, lowers the volume and mutes both.
-- 0:45 Sound comes back after the player stops, the service restarts and the device resets.
+- 0:45 Sound comes back after the test stops the player, restarts the service and resets the device.
 - 1:09 The test checks the recorded words, then plays the recording back.
 - 1:40 All eleven checks passed in a fresh run.
