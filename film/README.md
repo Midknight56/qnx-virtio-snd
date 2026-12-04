@@ -2,7 +2,7 @@
 
 The film opens on a live terminal. One line stays on screen for the first ten seconds. A car warning cuts in while other sound plays. The viewer hears the warning cut off the seatbelt chime.
 
-The live clips were recorded from main commit `da3d560`. The review film runs for 101 seconds. The closing table awaits a complete passing test run. The remote connection closed during the chime reboot check in two fresh runs.
+The finished cut is [virtio-sound.mp4](../evidence/film/virtio-sound.mp4), 108 seconds. All its scenes were recorded on main commit `5a8c13f` on 4 Dec 2026, on QEMU test machines. The closing table is a summary of the film run: one fresh whole test run recorded for the film, with all 11 rows green ([film run results](../evidence/film/film-run.md)). The written whole test run that the README and draft cite is a separate run on commit `8c007f3` ([gate record](../evidence/gate-8c007f3.md)). Driver, test, tool and script files are the same at both commits.
 
 | Clip | What was captured |
 | --- | --- |

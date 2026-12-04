@@ -18,7 +18,7 @@ Virtio Sound Driver is a QNX 8.0 driver for the virtio sound device. Apps can pl
 
 ## See it
 
-- The film shows a fresh guest playing a tone, two programs mixing, the warning chime service started at boot and the full test table, all live: [how it was made](film/README.md) · [tone](evidence/film/01-tone.png) · [mix](evidence/film/03-mix.png) · [test table](evidence/film/06-gate.png) · [chime](evidence/film/07-chime.png)
+- The finished film: [virtio-sound.mp4](evidence/film/virtio-sound.mp4). Its scenes were recorded on commit 5a8c13f. Its closing table is a summary of that film run ([film run results](evidence/film/film-run.md)). The written whole test run above is a separate run on commit 8c007f3. The film shows a fresh guest playing a tone, two programs mixing, the warning chime service started at boot and the closing table, all live: [how it was made](film/README.md) · [tone](evidence/film/01-tone.png) · [mix](evidence/film/03-mix.png) · [test table](evidence/film/06-gate.png) · [chime](evidence/film/07-chime.png)
 - A 10 minute lab builds the driver and plays sound in a guest: [Codelab](codelab/sound-for-qnx-in-qemu-in-10-minutes/sound-for-qnx-in-qemu-in-10-minutes.md)
 
 ## Try it

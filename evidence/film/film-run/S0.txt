@@ -1,0 +1,1 @@
+vsnd: jacks=0 streams=2 chmaps=0

@@ -1,0 +1,12 @@
+Chime test files: /tmp/vsnd-film-source.8hdzPnx2/source/build/chime-target.k1Dr8v
+Active guests before boot: 0
+Active guests on fresh boot: 3
+Active guests after reboot: 1
+PASS both request paths present after reboot
+PASS direct and library playback opens refused for another user
+PASS all three requests through device
+PASS all three requests through message
+Active guests after cleanup: 1
+PASS all requests logged with first write and first playback
+PASS warning began while seatbelt was still due
+PASS recorded pitch and length for 17 tones, including the interrupted tone

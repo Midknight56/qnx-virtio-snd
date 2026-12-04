@@ -1,0 +1,7 @@
+Listening run files: /tmp/vsnd-film-source.8hdzPnx2/source/tests/target/t7-work/run.VWbIFDY6
+Playing raw data '/tmp/vsnd-t7.pFr5bQ13/jfk.raw' : Signed 32 bit Little Endian, Rate 48000 Hz, Stereo
+Captured 506869 stereo frames at 44100 Hz
+JFK recording: WER 0.00% (limit 10%): PASS
+Playing raw data '/tmp/vsnd-t7.pFr5bQ13/poison-tree.raw' : Signed 32 bit Little Endian, Rate 48000 Hz, Stereo
+Captured 1716224 stereo frames at 44100 Hz
+A Poison Tree recording: WER 0.99% (limit 10%): PASS

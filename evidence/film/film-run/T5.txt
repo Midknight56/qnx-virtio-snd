@@ -1,0 +1,518 @@
+Checking mixed S16 at 8000 Hz with 1 channels
+Requested rate: 8000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 320 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258949, 0.258949 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95991 of 96096 (+105 short, allowed 0 to 193)
+Checking mixed S16 at 8000 Hz with 2 channels
+Requested rate: 8000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 320 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258949, 0.258949 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95991 of 96096 (+105 short, allowed 0 to 193)
+Checking mixed S32 at 8000 Hz with 1 channels
+Requested rate: 8000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 320 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258946, 0.258946 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95989 of 96096 (+107 short, allowed 0 to 193)
+Checking mixed S32 at 8000 Hz with 2 channels
+Requested rate: 8000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 320 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258946, 0.258946 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95989 of 96096 (+107 short, allowed 0 to 193)
+Checking mixed S16 at 11025 Hz with 1 channels
+Requested rate: 11025 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 441 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258947, 0.258947 (expected 0.24 to 0.28)
+PASS silence: 0.020833, 0.020833 ms (limit under 1 ms)
+PASS frames: 95913 of 96096 (+183 short, allowed 0 to 193)
+Checking mixed S16 at 11025 Hz with 2 channels
+Requested rate: 11025 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 441 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258947, 0.258947 (expected 0.24 to 0.28)
+PASS silence: 0.020833, 0.020833 ms (limit under 1 ms)
+PASS frames: 95913 of 96096 (+183 short, allowed 0 to 193)
+Checking mixed S32 at 11025 Hz with 1 channels
+Requested rate: 11025 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 441 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258947, 0.258947 (expected 0.24 to 0.28)
+PASS silence: 0.020833, 0.020833 ms (limit under 1 ms)
+PASS frames: 95913 of 96096 (+183 short, allowed 0 to 193)
+Checking mixed S32 at 11025 Hz with 2 channels
+Requested rate: 11025 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 441 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258947, 0.258947 (expected 0.24 to 0.28)
+PASS silence: 0.020833, 0.020833 ms (limit under 1 ms)
+PASS frames: 95913 of 96096 (+183 short, allowed 0 to 193)
+Checking mixed S16 at 16000 Hz with 1 channels
+Requested rate: 16000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 640 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258958, 0.258958 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95993 of 96096 (+103 short, allowed 0 to 193)
+Checking mixed S16 at 16000 Hz with 2 channels
+Requested rate: 16000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 640 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258958, 0.258958 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95993 of 96096 (+103 short, allowed 0 to 193)
+Checking mixed S32 at 16000 Hz with 1 channels
+Requested rate: 16000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 640 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258957, 0.258957 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95994 of 96096 (+102 short, allowed 0 to 193)
+Checking mixed S32 at 16000 Hz with 2 channels
+Requested rate: 16000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 640 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258957, 0.258957 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95994 of 96096 (+102 short, allowed 0 to 193)
+Checking mixed S16 at 22050 Hz with 1 channels
+Requested rate: 22050 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 882 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258971, 0.258971 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95994 of 96096 (+102 short, allowed 0 to 193)
+Checking mixed S16 at 22050 Hz with 2 channels
+Requested rate: 22050 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 882 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258971, 0.258971 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95994 of 96096 (+102 short, allowed 0 to 193)
+Checking mixed S32 at 22050 Hz with 1 channels
+Requested rate: 22050 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 882 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258972, 0.258972 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95995 of 96096 (+101 short, allowed 0 to 193)
+Checking mixed S32 at 22050 Hz with 2 channels
+Requested rate: 22050 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 882 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258972, 0.258972 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95995 of 96096 (+101 short, allowed 0 to 193)
+Checking mixed S16 at 32000 Hz with 1 channels
+Requested rate: 32000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1280 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258950, 0.258950 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95993 of 96096 (+103 short, allowed 0 to 193)
+Checking mixed S16 at 32000 Hz with 2 channels
+Requested rate: 32000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1280 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258950, 0.258950 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95993 of 96096 (+103 short, allowed 0 to 193)
+Checking mixed S32 at 32000 Hz with 1 channels
+Requested rate: 32000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1280 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258955, 0.258955 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95997 of 96096 (+99 short, allowed 0 to 193)
+Checking mixed S32 at 32000 Hz with 2 channels
+Requested rate: 32000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1280 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258955, 0.258955 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95997 of 96096 (+99 short, allowed 0 to 193)
+Checking mixed S16 at 44100 Hz with 1 channels
+Requested rate: 44100 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1764 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258953, 0.258953 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95993 of 96096 (+103 short, allowed 0 to 193)
+Checking mixed S16 at 44100 Hz with 2 channels
+Requested rate: 44100 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1764 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258953, 0.258953 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95993 of 96096 (+103 short, allowed 0 to 193)
+Checking mixed S32 at 44100 Hz with 1 channels
+Requested rate: 44100 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1764 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258959, 0.258959 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95997 of 96096 (+99 short, allowed 0 to 193)
+Checking mixed S32 at 44100 Hz with 2 channels
+Requested rate: 44100 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1764 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258959, 0.258959 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95997 of 96096 (+99 short, allowed 0 to 193)
+Checking mixed S16 at 48000 Hz with 1 channels
+Requested rate: 48000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1920 frames. Recording window: 95999 to 96000 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258952, 0.258952 (expected 0.24 to 0.28)
+PASS silence: 0.020833, 0.020833 ms (limit under 1 ms)
+PASS frames: 95999 of 96000 (+1 short, allowed 0 to 1)
+Checking mixed S16 at 48000 Hz with 2 channels
+Requested rate: 48000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1920 frames. Recording window: 95999 to 96000 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258952, 0.258952 (expected 0.24 to 0.28)
+PASS silence: 0.020833, 0.020833 ms (limit under 1 ms)
+PASS frames: 95999 of 96000 (+1 short, allowed 0 to 1)
+Checking mixed S32 at 48000 Hz with 1 channels
+Requested rate: 48000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1920 frames. Recording window: 95999 to 96000 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258951, 0.258951 (expected 0.24 to 0.28)
+PASS silence: 0.020833, 0.020833 ms (limit under 1 ms)
+PASS frames: 95999 of 96000 (+1 short, allowed 0 to 1)
+Checking mixed S32 at 48000 Hz with 2 channels
+Requested rate: 48000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1920 frames. Recording window: 95999 to 96000 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258951, 0.258951 (expected 0.24 to 0.28)
+PASS silence: 0.020833, 0.020833 ms (limit under 1 ms)
+PASS frames: 95999 of 96000 (+1 short, allowed 0 to 1)
+Checking mixed S16 at 64000 Hz with 1 channels
+Requested rate: 64000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 2560 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258936, 0.258936 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95995 of 96096 (+101 short, allowed 0 to 193)
+Checking mixed S16 at 64000 Hz with 2 channels
+Requested rate: 64000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 2560 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258936, 0.258936 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95995 of 96096 (+101 short, allowed 0 to 193)
+Checking mixed S32 at 64000 Hz with 1 channels
+Requested rate: 64000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 2560 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258939, 0.258939 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95998 of 96096 (+98 short, allowed 0 to 193)
+Checking mixed S32 at 64000 Hz with 2 channels
+Requested rate: 64000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 2560 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258939, 0.258939 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95998 of 96096 (+98 short, allowed 0 to 193)
+Playback offer includes these rates in Hz: 8000 11025 16000 22050 32000 44100 48000 64000
+Checking direct S16 at 8000 Hz with 1 channels
+Requested rate: 8000 Hz. Received rate: 48000 Hz. Driver format: S16. Driver channels: 1.
+Player period: 320 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 1 channels, 16 bits (expected 48000 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258949 (expected 0.24 to 0.28)
+PASS silence: 0.000000 ms (limit under 1 ms)
+PASS frames: 95991 of 96096 (+105 short, allowed 0 to 193)
+Checking direct S16 at 8000 Hz with 2 channels
+Requested rate: 8000 Hz. Received rate: 48000 Hz. Driver format: S16. Driver channels: 2.
+Player period: 320 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258949, 0.258949 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95991 of 96096 (+105 short, allowed 0 to 193)
+Checking direct S32 at 8000 Hz with 1 channels
+Requested rate: 8000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 1.
+Player period: 320 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 1 channels, 16 bits (expected 48000 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258948 (expected 0.24 to 0.28)
+PASS silence: 0.000000 ms (limit under 1 ms)
+PASS frames: 95991 of 96096 (+105 short, allowed 0 to 193)
+Checking direct S32 at 8000 Hz with 2 channels
+Requested rate: 8000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 320 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258946, 0.258946 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95989 of 96096 (+107 short, allowed 0 to 193)
+Checking direct S16 at 11025 Hz with 1 channels
+Requested rate: 11025 Hz. Received rate: 44100 Hz. Driver format: S16. Driver channels: 1.
+Player period: 441 frames. Recording window: 88111 to 88288 frames.
+PASS format: 44100 Hz, 1 channels, 16 bits (expected 44100 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258936 (expected 0.24 to 0.28)
+PASS silence: 0.022676 ms (limit under 1 ms)
+PASS frames: 88191 of 88288 (+97 short, allowed 0 to 177)
+Checking direct S16 at 11025 Hz with 2 channels
+Requested rate: 11025 Hz. Received rate: 44100 Hz. Driver format: S16. Driver channels: 2.
+Player period: 441 frames. Recording window: 88111 to 88288 frames.
+PASS format: 44100 Hz, 2 channels, 16 bits (expected 44100 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258936, 0.258936 (expected 0.24 to 0.28)
+PASS silence: 0.022676, 0.022676 ms (limit under 1 ms)
+PASS frames: 88191 of 88288 (+97 short, allowed 0 to 177)
+Checking direct S32 at 11025 Hz with 1 channels
+Requested rate: 11025 Hz. Received rate: 44100 Hz. Driver format: S32. Driver channels: 1.
+Player period: 441 frames. Recording window: 88111 to 88288 frames.
+PASS format: 44100 Hz, 1 channels, 16 bits (expected 44100 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258935 (expected 0.24 to 0.28)
+PASS silence: 0.022676 ms (limit under 1 ms)
+PASS frames: 88192 of 88288 (+96 short, allowed 0 to 177)
+Checking direct S32 at 11025 Hz with 2 channels
+Requested rate: 11025 Hz. Received rate: 44100 Hz. Driver format: S32. Driver channels: 2.
+Player period: 441 frames. Recording window: 88111 to 88288 frames.
+PASS format: 44100 Hz, 2 channels, 16 bits (expected 44100 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258934, 0.258934 (expected 0.24 to 0.28)
+PASS silence: 0.022676, 0.022676 ms (limit under 1 ms)
+PASS frames: 88192 of 88288 (+96 short, allowed 0 to 177)
+Checking direct S16 at 16000 Hz with 1 channels
+Requested rate: 16000 Hz. Received rate: 48000 Hz. Driver format: S16. Driver channels: 1.
+Player period: 640 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 1 channels, 16 bits (expected 48000 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258958 (expected 0.24 to 0.28)
+PASS silence: 0.000000 ms (limit under 1 ms)
+PASS frames: 95993 of 96096 (+103 short, allowed 0 to 193)
+Checking direct S16 at 16000 Hz with 2 channels
+Requested rate: 16000 Hz. Received rate: 48000 Hz. Driver format: S16. Driver channels: 2.
+Player period: 640 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258958, 0.258958 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95993 of 96096 (+103 short, allowed 0 to 193)
+Checking direct S32 at 16000 Hz with 1 channels
+Requested rate: 16000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 1.
+Player period: 640 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 1 channels, 16 bits (expected 48000 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258957 (expected 0.24 to 0.28)
+PASS silence: 0.000000 ms (limit under 1 ms)
+PASS frames: 95994 of 96096 (+102 short, allowed 0 to 193)
+Checking direct S32 at 16000 Hz with 2 channels
+Requested rate: 16000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 640 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258957, 0.258957 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95994 of 96096 (+102 short, allowed 0 to 193)
+Checking direct S16 at 22050 Hz with 1 channels
+Requested rate: 22050 Hz. Received rate: 44100 Hz. Driver format: S16. Driver channels: 1.
+Player period: 882 frames. Recording window: 88111 to 88288 frames.
+PASS format: 44100 Hz, 1 channels, 16 bits (expected 44100 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258966 (expected 0.24 to 0.28)
+PASS silence: 0.000000 ms (limit under 1 ms)
+PASS frames: 88195 of 88288 (+93 short, allowed 0 to 177)
+Checking direct S16 at 22050 Hz with 2 channels
+Requested rate: 22050 Hz. Received rate: 44100 Hz. Driver format: S16. Driver channels: 2.
+Player period: 882 frames. Recording window: 88111 to 88288 frames.
+PASS format: 44100 Hz, 2 channels, 16 bits (expected 44100 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258966, 0.258966 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 88195 of 88288 (+93 short, allowed 0 to 177)
+Checking direct S32 at 22050 Hz with 1 channels
+Requested rate: 22050 Hz. Received rate: 44100 Hz. Driver format: S32. Driver channels: 1.
+Player period: 882 frames. Recording window: 88111 to 88288 frames.
+PASS format: 44100 Hz, 1 channels, 16 bits (expected 44100 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258967 (expected 0.24 to 0.28)
+PASS silence: 0.000000 ms (limit under 1 ms)
+PASS frames: 88196 of 88288 (+92 short, allowed 0 to 177)
+Checking direct S32 at 22050 Hz with 2 channels
+Requested rate: 22050 Hz. Received rate: 44100 Hz. Driver format: S32. Driver channels: 2.
+Player period: 882 frames. Recording window: 88111 to 88288 frames.
+PASS format: 44100 Hz, 2 channels, 16 bits (expected 44100 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258967, 0.258967 (expected 0.24 to 0.28)
+PASS silence: 0.022676, 0.022676 ms (limit under 1 ms)
+PASS frames: 88196 of 88288 (+92 short, allowed 0 to 177)
+Checking direct S16 at 32000 Hz with 1 channels
+Requested rate: 32000 Hz. Received rate: 48000 Hz. Driver format: S16. Driver channels: 1.
+Player period: 1280 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 1 channels, 16 bits (expected 48000 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258950 (expected 0.24 to 0.28)
+PASS silence: 0.000000 ms (limit under 1 ms)
+PASS frames: 95993 of 96096 (+103 short, allowed 0 to 193)
+Checking direct S16 at 32000 Hz with 2 channels
+Requested rate: 32000 Hz. Received rate: 48000 Hz. Driver format: S16. Driver channels: 2.
+Player period: 1280 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258950, 0.258950 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95993 of 96096 (+103 short, allowed 0 to 193)
+Checking direct S32 at 32000 Hz with 1 channels
+Requested rate: 32000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 1.
+Player period: 1280 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 1 channels, 16 bits (expected 48000 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258955 (expected 0.24 to 0.28)
+PASS silence: 0.000000 ms (limit under 1 ms)
+PASS frames: 95997 of 96096 (+99 short, allowed 0 to 193)
+Checking direct S32 at 32000 Hz with 2 channels
+Requested rate: 32000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1280 frames. Recording window: 95903 to 96096 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258955, 0.258955 (expected 0.24 to 0.28)
+PASS silence: 0.000000, 0.000000 ms (limit under 1 ms)
+PASS frames: 95997 of 96096 (+99 short, allowed 0 to 193)
+Checking direct S16 at 44100 Hz with 1 channels
+Requested rate: 44100 Hz. Received rate: 44100 Hz. Driver format: S16. Driver channels: 1.
+Player period: 1764 frames. Recording window: 88199 to 88200 frames.
+PASS format: 44100 Hz, 1 channels, 16 bits (expected 44100 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258951 (expected 0.24 to 0.28)
+PASS silence: 0.022676 ms (limit under 1 ms)
+PASS frames: 88199 of 88200 (+1 short, allowed 0 to 1)
+Checking direct S16 at 44100 Hz with 2 channels
+Requested rate: 44100 Hz. Received rate: 44100 Hz. Driver format: S16. Driver channels: 2.
+Player period: 1764 frames. Recording window: 88199 to 88200 frames.
+PASS format: 44100 Hz, 2 channels, 16 bits (expected 44100 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258951, 0.258951 (expected 0.24 to 0.28)
+PASS silence: 0.022676, 0.022676 ms (limit under 1 ms)
+PASS frames: 88199 of 88200 (+1 short, allowed 0 to 1)
+Checking direct S32 at 44100 Hz with 1 channels
+Requested rate: 44100 Hz. Received rate: 44100 Hz. Driver format: S32. Driver channels: 1.
+Player period: 1764 frames. Recording window: 88199 to 88200 frames.
+PASS format: 44100 Hz, 1 channels, 16 bits (expected 44100 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258952 (expected 0.24 to 0.28)
+PASS silence: 0.022676 ms (limit under 1 ms)
+PASS frames: 88199 of 88200 (+1 short, allowed 0 to 1)
+Checking direct S32 at 44100 Hz with 2 channels
+Requested rate: 44100 Hz. Received rate: 44100 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1764 frames. Recording window: 88199 to 88200 frames.
+PASS format: 44100 Hz, 2 channels, 16 bits (expected 44100 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258952, 0.258952 (expected 0.24 to 0.28)
+PASS silence: 0.022676, 0.022676 ms (limit under 1 ms)
+PASS frames: 88199 of 88200 (+1 short, allowed 0 to 1)
+Checking direct S16 at 48000 Hz with 1 channels
+Requested rate: 48000 Hz. Received rate: 48000 Hz. Driver format: S16. Driver channels: 1.
+Player period: 1920 frames. Recording window: 95999 to 96000 frames.
+PASS format: 48000 Hz, 1 channels, 16 bits (expected 48000 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258952 (expected 0.24 to 0.28)
+PASS silence: 0.020833 ms (limit under 1 ms)
+PASS frames: 95999 of 96000 (+1 short, allowed 0 to 1)
+Checking direct S16 at 48000 Hz with 2 channels
+Requested rate: 48000 Hz. Received rate: 48000 Hz. Driver format: S16. Driver channels: 2.
+Player period: 1920 frames. Recording window: 95999 to 96000 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258952, 0.258952 (expected 0.24 to 0.28)
+PASS silence: 0.020833, 0.020833 ms (limit under 1 ms)
+PASS frames: 95999 of 96000 (+1 short, allowed 0 to 1)
+Checking direct S32 at 48000 Hz with 1 channels
+Requested rate: 48000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 1.
+Player period: 1920 frames. Recording window: 95999 to 96000 frames.
+PASS format: 48000 Hz, 1 channels, 16 bits (expected 48000 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258952 (expected 0.24 to 0.28)
+PASS silence: 0.020833 ms (limit under 1 ms)
+PASS frames: 95999 of 96000 (+1 short, allowed 0 to 1)
+Checking direct S32 at 48000 Hz with 2 channels
+Requested rate: 48000 Hz. Received rate: 48000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 1920 frames. Recording window: 95999 to 96000 frames.
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258951, 0.258951 (expected 0.24 to 0.28)
+PASS silence: 0.020833, 0.020833 ms (limit under 1 ms)
+PASS frames: 95999 of 96000 (+1 short, allowed 0 to 1)
+Checking direct S16 at 64000 Hz with 1 channels
+Requested rate: 64000 Hz. Received rate: 64000 Hz. Driver format: S16. Driver channels: 1.
+Player period: 2560 frames. Recording window: 127999 to 128000 frames.
+PASS format: 64000 Hz, 1 channels, 16 bits (expected 64000 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258951 (expected 0.24 to 0.28)
+PASS silence: 0.015625 ms (limit under 1 ms)
+PASS frames: 127999 of 128000 (+1 short, allowed 0 to 1)
+Checking direct S16 at 64000 Hz with 2 channels
+Requested rate: 64000 Hz. Received rate: 64000 Hz. Driver format: S16. Driver channels: 2.
+Player period: 2560 frames. Recording window: 127999 to 128000 frames.
+PASS format: 64000 Hz, 2 channels, 16 bits (expected 64000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258951, 0.258951 (expected 0.24 to 0.28)
+PASS silence: 0.015625, 0.015625 ms (limit under 1 ms)
+PASS frames: 127999 of 128000 (+1 short, allowed 0 to 1)
+Checking direct S32 at 64000 Hz with 1 channels
+Requested rate: 64000 Hz. Received rate: 64000 Hz. Driver format: S32. Driver channels: 1.
+Player period: 2560 frames. Recording window: 127999 to 128000 frames.
+PASS format: 64000 Hz, 1 channels, 16 bits (expected 64000 Hz, 1 channels, S16)
+PASS frequency: 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258952 (expected 0.24 to 0.28)
+PASS silence: 0.015625 ms (limit under 1 ms)
+PASS frames: 127999 of 128000 (+1 short, allowed 0 to 1)
+Checking direct S32 at 64000 Hz with 2 channels
+Requested rate: 64000 Hz. Received rate: 64000 Hz. Driver format: S32. Driver channels: 2.
+Player period: 2560 frames. Recording window: 127999 to 128000 frames.
+PASS format: 64000 Hz, 2 channels, 16 bits (expected 64000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258952, 0.258952 (expected 0.24 to 0.28)
+PASS silence: 0.015625, 0.015625 ms (limit under 1 ms)
+PASS frames: 127999 of 128000 (+1 short, allowed 0 to 1)
+Cycle run active guests at start: 1
+cycles=1000 underruns=0 failed_cycles=0
+Cycle run active guests at end: 1
+PASS: 1000 open, play, stop and close cycles
+PASS: all 64 format cases
