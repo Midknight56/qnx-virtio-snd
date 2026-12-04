@@ -17,6 +17,8 @@ A sound driver for QNX guests on QEMU. Apps play, record and share sound through
 
 QNX advises teams to "decouple software under development from the embedded system target hardware". [Source quote](../../evidence/problem-size.md) Virtio Sound Driver is a QNX 8.0 driver for the virtio sound device, the sound device made for virtual machines. Apps play and record through the QNX sound service with no change.
 
+[Watch the film](../../evidence/film/virtio-sound.mp4)
+
 ## What it does
 
 The driver joins the QNX sound service as one card. It plays and records sound, and two programs can play at once with volume and mute. A small status tool shows the card, its streams and how many periods each client played. [Status tool](../../tools/vsnd-info.c) [Config](../../conf/io_snd_virtio.conf)
@@ -69,3 +71,4 @@ Sound for QNX in QEMU in 10 minutes [`codelab/sound-for-qnx-in-qemu-in-10-minute
 - 0:36 The driver plays two tones together, lowers the volume and mutes both.
 - 0:45 Sound comes back after the player stops, the service restarts and the device resets.
 - 1:09 The test checks the recorded words, then plays the recording back.
+- 1:40 All eleven checks passed in a fresh run.

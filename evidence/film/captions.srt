@@ -31,5 +31,9 @@ The driver plays two tones together, lowers the volume and mutes both.
 Sound comes back after the player stops, the service restarts and the device resets.
 
 9
-00:01:09,000 --> 00:01:41,000
+00:01:09,000 --> 00:01:40,000
 The test checks the recorded words, then plays the recording back.
+
+10
+00:01:40,000 --> 00:01:48,000
+All eleven checks passed in a fresh run.

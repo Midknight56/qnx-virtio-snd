@@ -105,7 +105,8 @@ def cut(source, marks):
                 raise ValueError(f"Invalid cut in {stem}")
             for name, when in marks["cues"].items():
                 if start <= when < end:
-                    cues[name] = cursor + (len(frames) - begin) / FPS + when
+                    # The first frame rounds to the nearest 1/30 s; a cue just before it stays on that frame.
+                    cues[name] = cursor + max(len(frames) / FPS, (len(frames) - begin) / FPS + when)
             first = (audio_at_prompt + begin * SAMPLES_PER_FRAME) * 2
             last = (audio_at_prompt + finish * SAMPLES_PER_FRAME) * 2
             if last > len(source):

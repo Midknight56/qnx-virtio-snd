@@ -12,7 +12,7 @@ The live clips were recorded from main commit `da3d560`. The review film runs fo
 | `03-mix.mp4` | The guest plays two tones at once. The clip carries both tones at full volume, both at lower volume, and then silence after mute. |
 | `04-recovery.mp4` | A new tone plays after the player stops, the sound service restarts and the device resets. |
 | `05-speech.mp4` | The test compares the words in the recording with the original words. The guest displays the score and plays back the recording. |
-| `06-gate.mp4` | The full film closes with eleven results from one fresh run and the recorded commit. This clip is pending. |
+| `06-gate.mp4` | The full film closes with eleven results from one fresh run and the recorded commit. |
 
 The render replays the terminal as the guest printed it. It cuts idle time during the speech check. A private sound sink records the sound device to a WAV file. The first prompt aligns the sound with the screen. Both use the same cuts. Gain reduction keeps the final peak at or below −3 dBFS. The only voice comes from the speech test.
 
@@ -45,4 +45,4 @@ The opening terminal reads the startup log and displays the playback permissions
 
 The review film is `D:\Projects\qnx-entries\_data\qnx-virtio-snd\film\warning-first-review\virtio-sound.mp4`. Its `source` folder holds the live takes, cut marks and recorded commits. The full render also needs `gate.txt` and `gate-commit.txt` from a complete passing run on the same commit. It writes the full film to the sibling `warning-first` folder.
 
-The live clips show one line captions. `evidence/film/captions.srt` holds the review text and exact times. The current stills show the warning, the first tone, both players and playback after the reset. The existing `06-gate.png` comes from the prior film. The word check saves the text from a frame every two seconds. The full film check also reads all eleven results in the closing frame.
+The live clips show one line captions. `evidence/film/captions.srt` holds the review text and exact times. The current stills show the warning, the first tone, both players and playback after the reset. The `06-gate.png` still comes from the current film. The gate, live and chime scenes were all recorded on commit 5a8c13f on 4 Dec 2026, and the closing frame names that commit. A later commit changed only the render tool: a sound cue that fell 0.009 s before the first frame of its clip, from rounding to whole frames, now stays on that frame. The film is [virtio-sound.mp4](../evidence/film/virtio-sound.mp4). The word check saves the text from a frame every two seconds. The full film check also reads all eleven results in the closing frame.
