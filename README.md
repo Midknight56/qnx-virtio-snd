@@ -2,7 +2,7 @@
 
 ## Judging criteria at a glance
 
-**Technological Implementation**. The driver plays and records audio and lets apps share playback. All 11 gate rows were GREEN in a run that started from a fresh boot, with 0 underruns in 1000 playback cycles while 3 guests ran. Check it: [Driver](src/qnx/card.c) · [Full test run](evidence/gate-1a2f4a0.md)
+**Technological Implementation**. The driver plays and records audio and lets apps share playback. All 11 gate rows were GREEN in a run on QEMU test machines that started from a fresh boot, with 0 underruns in 1000 playback cycles. Check it: [Driver](src/qnx/card.c) · [Full test run](evidence/gate-8c007f3.md)
 
 **Design**. It is a QNX 8.0 driver for the virtio sound device, the sound device made for virtual machines that hypervisor and QEMU guests use. It needs no emulated sound chip or codec, and it belongs to the same virtio family as the network, disk and random number devices the quick start guest already uses. It loads as one QNX sound card with one config file, and standard players and recorders use it unchanged. Two programs can play at once with volume and mute, and the card recovers when a player is killed, the sound service restarts or the device resets. All three recovery steps passed on a fresh boot. Check it: [Config](conf/io_snd_virtio.conf) · [Recovery results](evidence/5-N.md) · [Full test run](evidence/gate-1a2f4a0.md) · [Device background](evidence/problem-size.md)
 
