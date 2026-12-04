@@ -57,3 +57,40 @@ class CutCues(unittest.TestCase):
         for name, stem in check.CUE_CLIPS.items():
             when = timeline["cues"][name]
             self.assertTrue(starts[stem] <= when < starts[stem] + timeline["durations"][stem], name)
+
+
+class Mixer(unittest.TestCase):
+    def test_readings_come_only_from_what_the_guest_printed(self):
+        from render import Readings
+        readings = Readings()
+        self.assertEqual(readings.snapshot(), {"clients": None, "rate": None, "volume": None, "switch": None})
+        readings.feed("vsnd-info 0.1 playback device=0 clients=2 slots=64\r\n"
+                      "vsnd-info 0.1 counters submitted=403 device_rate=48000 period_bytes=6144\r\n"
+                      "numid=3,iface=MIXER,name='PCM Mixer Playback Volume'\r\n"
+                      "  ; type=INTEGER,access=rw---R--,values=2,min=0,max=600,step=1\r\n"
+                      "  : values=480,480\r\n")
+        self.assertEqual(readings.snapshot(), {"clients": 2, "rate": 48000, "volume": (480, 480, 600),
+                                               "switch": None})
+        readings.feed("QNX# amixer -c 0 cset \"name=PCM Mixer Playback Switch\" off\r\n")
+        self.assertEqual(readings.snapshot()["switch"], "off")
+        readings.feed("QNX# amixer -q -c 0 cset \"name=PCM Mixer Playback Switch\" on\r\n")
+        self.assertEqual(readings.snapshot()["switch"], "on")
+
+    def test_levels_are_measured_from_the_film_sound(self):
+        import array
+        from render import frame_levels
+        step = check.RATE // check.FPS
+        loud = array.array("h", [16384, -16384] * step)
+        quiet = array.array("h", [3, 3] * step)
+        left, right = frame_levels(loud + quiet)[0]
+        self.assertAlmostEqual(left, -6.02, places=1)
+        self.assertEqual(frame_levels(loud + quiet)[1], (None, None))
+
+    def test_meter_falls_back_slowly_and_holds_the_peak(self):
+        from render import FLOOR_DB, Meter, RELEASE_DB
+        meter = Meter()
+        shown, hold, active = meter.update((-6.0, -6.0))
+        self.assertEqual((shown[0], hold[0], active), (-6.0, -6.0, True))
+        shown, hold, active = meter.update((None, None))
+        self.assertEqual((shown[0], hold[0], active), (-6.0 - RELEASE_DB, -6.0, False))
+        self.assertGreater(shown[0], FLOOR_DB)

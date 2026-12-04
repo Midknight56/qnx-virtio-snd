@@ -5,19 +5,39 @@
 from collections import deque
 from functools import lru_cache
 import json
+import math
 from pathlib import Path
+import re
 import subprocess
 
 from PIL import Image, ImageDraw, ImageFont
 
-from check import BANNED, FPS, SIZE, media
+from check import BANNED, FPS, RATE, SIZE, media
 
 
-BACKGROUND = "#101c23"
-PANEL = "#081318"
-TEXT = "#f5f2ea"
-SUBTLE = "#a9bec5"
-GREEN = "#9ee9b8"
+# Studio audio gear: walnut page, brass accent, warm red for the loud end of a meter.
+BACKGROUND = "#1a1208"
+PANEL = "#261b0e"
+TERMINAL = "#000000"
+TEXT = "#f6ead7"
+SUBTLE = "#d3bf9d"
+BRASS = "#f0a830"
+GREEN = BRASS
+RED = "#e8603c"
+RULE = "#5c4524"
+UNLIT = "#3d2c16"
+HOLD = "#ffe2a8"
+SEGMENTS = 30
+SEGMENT_DB = 2
+FLOOR_DB = -(SEGMENTS * SEGMENT_DB)
+RELEASE_DB = 1.2
+HOLD_FRAMES = 20
+TERMINAL_BOX = (24, 68, 1384, 918)
+MIXER_BOX = (1408, 68, 1896, 918)
+BAR_X = (1452, 1584)
+BAR_W = 112
+METER_BOTTOM = 626
+SEGMENT_PX = 15
 FONTS = Path("/usr/share/fonts/truetype/dejavu")
 VIDEO = ("-c:v", "libx264", "-threads", "3", "-preset", "fast",
          "-crf", "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart")
@@ -74,11 +94,28 @@ class Terminal:
             validate("\n".join(lines))
         image = Image.new("RGB", SIZE, BACKGROUND)
         draw = ImageDraw.Draw(image)
-        draw.rectangle((23, 59, 1896, 957), fill=PANEL)
-        draw.text((43, 21), "Virtio Sound Driver", fill=GREEN, font=font("Sans-Bold", 25))
+        draw.text((24, 12), "Virtio Sound Driver", fill=BRASS, font=font("Sans-Bold", 30))
+        draw.text((1896, 28), "QNX on a QEMU test machine", fill=SUBTLE, font=font("SansMono", 18),
+                  anchor="rm")
+        draw.line((24, 58, 1896, 58), fill=RULE, width=1)
+        # A real QNX screen is black with light text, so the terminal stays black.
+        draw.rectangle(TERMINAL_BOX, fill=TERMINAL, outline=RULE)
         for row, line in enumerate(lines):
-            draw.text((43, 70 + row * 35), line, fill=TEXT, font=font("SansMono", 32))
-        draw.text((43, 977), caption, fill=SUBTLE, font=font("Sans", 27))
+            draw.text((44, 82 + row * 33), line, fill=TEXT, font=font("SansMono", 24))
+        draw.rectangle(MIXER_BOX, fill=PANEL, outline=RULE)
+        draw.text((MIXER_BOX[0] + 24, 82), "MIXER", fill=BRASS, font=font("SansMono-Bold", 22))
+        draw.text((MIXER_BOX[0] + 24, 114), "Sound the device played in this film", fill=SUBTLE,
+                  font=font("Sans", 17))
+        for channel, name in enumerate(("LEFT", "RIGHT")):
+            draw.text((BAR_X[channel] + BAR_W // 2, METER_BOTTOM + 14), name, fill=TEXT,
+                      font=font("SansMono-Bold", 20), anchor="mt")
+        for db in range(0, FLOOR_DB, -12):
+            y = meter_y(db)
+            draw.line((BAR_X[1] + BAR_W + 10, y, BAR_X[1] + BAR_W + 18, y), fill=SUBTLE)
+            draw.text((BAR_X[1] + BAR_W + 26, y), str(db), fill=SUBTLE, font=font("SansMono", 16),
+                      anchor="lm")
+        draw.rectangle((24, 950, 30, 1030), fill=BRASS)
+        draw.text((48, 990), caption, fill=TEXT, font=font("Sans", 28), anchor="lm")
         return image
 
 
@@ -103,23 +140,138 @@ def read_cast(path):
     raise ValueError("The guest prompt is missing from the terminal recording")
 
 
-def terminal_frames(events, times, caption, *, validate=None):
+def peak_db(value):
+    """Peak of a block in dBFS, or None when it is below the meter floor."""
+    return None if value < 32768 * 10 ** (FLOOR_DB / 20) else 20 * math.log10(value / 32768)
+
+
+def frame_levels(samples):
+    """Left and right peak of every film frame, from the sound the film carries."""
+    step = (RATE // FPS) * 2
+    return [tuple(peak_db(max(map(abs, samples[start + channel:start + step:2])))
+                  for channel in (0, 1))
+            for start in range(0, len(samples) - step + 1, step)]
+
+
+class Meter:
+    """VU style ballistics: a bar jumps up with the sound and falls back slowly."""
+
+    def __init__(self):
+        self.shown = [FLOOR_DB, FLOOR_DB]
+        self.recent = [deque(maxlen=HOLD_FRAMES) for _ in range(2)]
+
+    def update(self, peaks):
+        holds = []
+        for channel, peak in enumerate(peaks):
+            level = FLOOR_DB if peak is None else peak
+            self.shown[channel] = max(level, self.shown[channel] - RELEASE_DB)
+            self.recent[channel].append(peak)
+            seen = [value for value in self.recent[channel] if value is not None]
+            holds.append(max(seen) if seen else None)
+        return tuple(self.shown), tuple(holds), any(peak is not None for peak in peaks)
+
+
+class Readings:
+    """Values the guest printed itself, read back from its terminal output."""
+
+    CLIENTS = re.compile(r"vsnd-info \S+ playback .*?\bclients=(\d+)")
+    RATE = re.compile(r"vsnd-info \S+ counters .*?\bdevice_rate=(\d+)")
+    VOLUME = re.compile(r"Playback Volume'\n.*?max=(\d+).*?\n\s*: values=(\d+),(\d+)", re.S)
+    SWITCH = re.compile(r"Playback Switch\" (on|off)|Playback Switch'\n.*?: values=(on|off)", re.S)
+
+    def __init__(self):
+        self.text = ""
+
+    def feed(self, output):
+        self.text += output.replace("\r", "")
+
+    def snapshot(self):
+        def last(pattern):
+            found = list(pattern.finditer(self.text))
+            return found[-1] if found else None
+
+        clients, rate, volume, switch = (last(p) for p in (self.CLIENTS, self.RATE, self.VOLUME, self.SWITCH))
+        return {
+            "clients": int(clients[1]) if clients else None,
+            "rate": int(rate[1]) if rate else None,
+            "volume": (int(volume[2]), int(volume[3]), int(volume[1])) if volume else None,
+            "switch": (switch[1] or switch[2]) if switch else None,
+        }
+
+
+def meter_y(db):
+    return METER_BOTTOM - (db - FLOOR_DB) * SEGMENT_PX / SEGMENT_DB
+
+
+def draw_mixer(image, readings, shown, hold, active):
+    """Draw the live part of the mixer: two level bars and the readings the guest gave."""
+    draw = ImageDraw.Draw(image)
+    for channel in (0, 1):
+        x = BAR_X[channel]
+        for i in range(SEGMENTS):
+            low = FLOOR_DB + i * SEGMENT_DB
+            lit = shown[channel] > low
+            color = (RED if low >= -6 else BRASS) if lit else UNLIT
+            bottom = METER_BOTTOM - i * SEGMENT_PX
+            draw.rectangle((x, bottom - SEGMENT_PX + 2, x + BAR_W, bottom), fill=color)
+        centre = x + BAR_W // 2
+        if hold[channel] is None:
+            draw.text((centre, METER_BOTTOM + 54), "Silent", fill=SUBTLE, font=font("Sans", 24), anchor="mm")
+            continue
+        y = meter_y(hold[channel])
+        draw.rectangle((x, y - 2, x + BAR_W, y + 1), fill=HOLD)
+        draw.text((centre, METER_BOTTOM + 54), f"{hold[channel]:.1f}", fill=BRASS, font=font("SansMono-Bold", 28),
+                  anchor="mm")
+    draw.text((BAR_X[0] + BAR_W + 10, METER_BOTTOM + 82), "peak, dBFS", fill=SUBTLE, font=font("Sans", 16),
+              anchor="mt")
+    rows = [("Device output", "Signal" if active else "Silent")]
+    if readings["clients"] is not None:
+        rows.append(("Sound clients", str(readings["clients"])))
+    if readings["rate"] is not None:
+        rows.append(("Device rate", f"{readings['rate']} Hz" if readings["rate"] else "Idle"))
+    if readings["switch"] is not None:
+        rows.append(("Playback", "Muted" if readings["switch"] == "off" else "On"))
+    if readings["volume"] is not None:
+        left, right, top = readings["volume"]
+        rows.append(("Volume", f"{left} of {top}" if left == right else f"{left} and {right} of {top}"))
+    left = MIXER_BOX[0] + 24
+    right = MIXER_BOX[2] - 24
+    for number, (name, value) in enumerate(rows):
+        y = METER_BOTTOM + 114 + number * 34
+        draw.line((left, y - 6, right, y - 6), fill=RULE)
+        draw.text((left, y + 12), name, fill=SUBTLE, font=font("Sans", 20), anchor="lm")
+        draw.text((right, y + 12), value, fill=TEXT, font=font("SansMono-Bold", 22), anchor="rm")
+        if name == "Volume":
+            filled = round(20 * min(readings["volume"][:2]) / readings["volume"][2])
+            for i in range(20):
+                draw.rectangle((left + 110 + i * 8, y + 6, left + 114 + i * 8, y + 18),
+                               fill=BRASS if i < filled else UNLIT)
+
+
+def terminal_frames(events, times, caption, *, levels=None, validate=None):
     terminal = Terminal(92, 25)
+    readings = Readings()
+    meter = Meter()
     next_event = iter(events)
     event = next(next_event, None)
-    pixels = None
+    base = snapshot = None
     previous_caption = None
-    for second in times:
+    for number, second in enumerate(times):
         changed = False
         while event is not None and event[0] <= second:
             terminal.feed(event[1])
+            readings.feed(event[1])
             changed = True
             event = next(next_event, None)
         words = caption(second) if callable(caption) else caption
-        if changed or pixels is None or words != previous_caption:
-            pixels = terminal.image(words, validate).tobytes()
+        if changed or base is None or words != previous_caption:
+            base = terminal.image(words, validate)
+            snapshot = readings.snapshot()
             previous_caption = words
-        yield pixels
+        peaks = levels[number] if levels is not None and number < len(levels) else (None, None)
+        frame = base.copy()
+        draw_mixer(frame, snapshot, *meter.update(peaks))
+        yield frame.tobytes()
 
 
 def gate_frame(rows):
@@ -127,14 +279,14 @@ def gate_frame(rows):
     draw = ImageDraw.Draw(image)
     draw.text((94, 100), "Virtio Sound Driver", fill=GREEN, font=font("Sans-Bold", 30))
     draw.text((91, 168), "Every test is green", fill=TEXT, font=font("Sans-Bold", 66))
-    draw.rounded_rectangle((96, 312, 1824, 944), radius=20, fill=PANEL)
+    draw.rectangle((96, 312, 1824, 944), fill=PANEL, outline=RULE)
     columns = (135, 320, 1534)
     for x, label in zip(columns, ("Test", "Checks", "Result")):
         draw.text((x, 350), label, fill=SUBTLE, font=font("Sans-Bold", 27))
     for row, fields in enumerate(rows):
         y = 413 + row * 62
         require_allowed(*fields)
-        draw.line((134, y - 10, 1786, y - 10), fill="#39505a", width=1)
+        draw.line((134, y - 10, 1786, y - 10), fill=RULE, width=1)
         for x, value, color in zip(columns, fields, (TEXT, TEXT, GREEN)):
             draw.text((x, y), value, fill=color, font=font("SansMono", 32))
     return image

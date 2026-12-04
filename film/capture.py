@@ -20,8 +20,8 @@ from PIL import Image, ImageDraw
 from check import (CHIME_DURATION, CHIME_STEM, CHIME_STEPS, CLIPS, FILM_ORDER, FPS,
                    GATE_LABELS, OPENING_SECONDS, RATE, SIZE,
                    captions, check, check_chime_sound, check_chime_terminal, extract_frame)
-from render import (BACKGROUND, GREEN, PANEL, SUBTLE, TEXT, font, join_clips, read_cast,
-                    save_gate, save_terminal, terminal_frames)
+from render import (BACKGROUND, BRASS, PANEL, RULE, SUBTLE, TEXT, font, frame_levels, join_clips,
+                    read_cast, save_gate, save_terminal, terminal_frames)
 
 
 GATE_SECONDS = 8
@@ -46,16 +46,17 @@ def gate_rows(path):
 def final_table(rows, commit):
     image = Image.new("RGB", SIZE, BACKGROUND)
     draw = ImageDraw.Draw(image)
-    draw.text((96, 75), "Virtio Sound Driver", fill=GREEN, font=font("Sans-Bold", 30))
+    draw.text((96, 75), "Virtio Sound Driver", fill=BRASS, font=font("Sans-Bold", 30))
     draw.text((92, 129), "All eleven checks passed", fill=TEXT, font=font("Sans-Bold", 64))
-    draw.rounded_rectangle((96, 252, 1824, 962), radius=20, fill=PANEL)
-    draw.text((137, 275), "Check", fill=SUBTLE, font=font("Sans-Bold", 27))
-    draw.text((1510, 275), "Result", fill=SUBTLE, font=font("Sans-Bold", 27))
+    draw.rectangle((96, 252, 1824, 962), fill=PANEL, outline=RULE)
+    draw.text((177, 275), "Check", fill=SUBTLE, font=font("SansMono-Bold", 26))
+    draw.text((1510, 275), "Result", fill=SUBTLE, font=font("SansMono-Bold", 26))
     for row, (_, label, result) in enumerate(rows):
         y = 326 + row * 55
-        draw.line((136, y - 5, 1784, y - 5), fill="#39505a")
-        draw.text((137, y + 7), label, fill=TEXT, font=font("Sans", 32))
-        draw.text((1510, y + 7), result, fill=GREEN, font=font("SansMono", 30))
+        draw.line((136, y - 5, 1784, y - 5), fill=RULE)
+        draw.rectangle((137, y + 14, 153, y + 34), fill=BRASS)
+        draw.text((177, y + 7), label, fill=TEXT, font=font("Sans", 32))
+        draw.text((1510, y + 7), result, fill=BRASS, font=font("SansMono-Bold", 30))
     draw.text((96, 986), f"Recorded from commit {commit}", fill=SUBTLE, font=font("SansMono", 28))
     return image
 
@@ -162,7 +163,8 @@ def render_chime(source, output, work):
 
     times = (prompt + frame / FPS for frame in range(CHIME_DURATION * FPS))
     save_terminal(output / f"{CHIME_STEM}.mp4",
-                  terminal_frames(events, times, caption_at, validate=check_chime_terminal), clip_audio)
+                  terminal_frames(events, times, caption_at, levels=frame_levels(samples),
+                                  validate=check_chime_terminal), clip_audio)
     return samples
 
 
@@ -191,7 +193,8 @@ def render(source, chime_source, output, evidence, work):
         clip_audio = work / "clip.wav"
         save_audio(clip_audio, audio[stem])
         save_terminal(output / f"{stem}.mp4",
-                      terminal_frames(events, (prompt + n / FPS for n in ranges[stem]), CLIPS[stem]), clip_audio)
+                      terminal_frames(events, (prompt + n / FPS for n in ranges[stem]), CLIPS[stem],
+                                      levels=frame_levels(audio[stem])), clip_audio)
         samples.extend(audio[stem])
     joined_audio = work / "joined.wav"
     save_audio(joined_audio, samples)

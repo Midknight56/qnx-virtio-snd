@@ -16,6 +16,8 @@ The finished cut is [virtio-sound.mp4](../evidence/film/virtio-sound.mp4), 108 s
 
 The render replays the terminal as the guest printed it. It cuts idle time during the speech check. A private sound sink records the sound device to a WAV file. The first prompt aligns the sound with the screen. Both use the same cuts. Gain reduction keeps the final peak at or below −3 dBFS. The only voice comes from the speech test.
 
+The picture has the black QNX terminal on the left and a mixer on the right. Every mixer value is a real reading. The two level bars and the peak numbers are measured from the sound the film carries, one reading per frame. The sound clients, device rate and volume rows are read from what the guest itself printed (`vsnd-info` and `amixer`). A row stays out of the picture until the guest has printed its value. The film was drawn again on 4 Dec 2026 from the saved takes with this look. The sound, the terminal text, the caption words and the clip times did not change.
+
 Run from the project folder in PowerShell.
 
 ```powershell
