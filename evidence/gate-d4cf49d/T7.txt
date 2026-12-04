@@ -1,0 +1,10 @@
+Listening run files: /mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-eventq/tests/target/t7-work/run.aPwnyIP5
+/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-eventq/tests/target/t7-work/run.aPwnyIP5/jfk.wav: OK
+/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-eventq/tests/target/t7-work/run.aPwnyIP5/poison-tree.mp3: OK
+/mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-eventq/tests/target/t7-work/run.aPwnyIP5/ggml-base.en.bin: OK
+Playing raw data '/tmp/vsnd-t7.LBO1kXKZ/jfk.raw' : Signed 32 bit Little Endian, Rate 48000 Hz, Stereo
+Captured 506869 stereo frames at 44100 Hz
+JFK recording: WER 0.00% (limit 10%): PASS
+Playing raw data '/tmp/vsnd-t7.LBO1kXKZ/poison-tree.raw' : Signed 32 bit Little Endian, Rate 48000 Hz, Stereo
+Captured 1716224 stereo frames at 44100 Hz
+A Poison Tree recording: WER 0.99% (limit 10%): PASS

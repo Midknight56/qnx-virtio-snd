@@ -1,0 +1,6 @@
+Playing WAVE '/tmp/vsnd-440-s32.wav' : Signed 32 bit Little Endian, Rate 48000 Hz, Stereo
+PASS format: 48000 Hz, 2 channels, 16 bits (expected 48000 Hz, 2 channels, S16)
+PASS frequency: 440.000000, 440.000000 Hz (expected 440 ± 1 Hz)
+PASS RMS: 0.258950, 0.258950 (expected 0.255 to 0.263)
+PASS silence: 0.020833, 0.020833 ms (limit under 1 ms)
+PASS frames: 288000 of 288000 (+0 short, allowed 0 to 0)

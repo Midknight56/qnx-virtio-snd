@@ -1,0 +1,36 @@
+Chime deadline test files: /mnt/d/Projects/qnx-entries/_wt/qnx-virtio-snd-eventq/build/chime-deadline.T0xgQ8
+Before boot active guests: 0
+Before boot host uptime:  02:34:47 up 1 day,  2:59,  1 user,  load average: 1.49, 1.16, 0.94
+Driver threads found in sample 1
+quiet-before chime playback:   2 chime-play            40f CONDVAR       
+quiet-before driver playback:   5 5                     41f CONDVAR       
+quiet-before driver interrupt:   4 4                     10r RECEIVE       
+quiet-before playback: submitted=250 returned_ok=248 returned_error=0 dma_interrupts=248 prepares=1 bytes_submitted=480000 device_rate=48000 period_bytes=1920 period_frames=240 buffer_frames=960
+quiet before active guests: 1
+quiet before host uptime:  02:35:31 up 1 day,  2:59,  1 user,  load average: 1.21, 1.12, 0.94
+quiet after active guests: 1
+quiet after host uptime:  02:36:06 up 1 day,  3:00,  1 user,  load average: 0.77, 1.01, 0.91
+quiet-after chime playback:   2 chime-play            40f CONDVAR       
+quiet-after driver playback:   5 5                     41f CONDVAR       
+quiet-after driver interrupt:   4 4                     10r RECEIVE       
+quiet-after playback: submitted=8876 returned_ok=8874 returned_error=0 dma_interrupts=8874 prepares=1 bytes_submitted=17041920 device_rate=48000 period_bytes=1920 period_frames=240 buffer_frames=960
+loaded-before chime playback:   2 chime-play            40f CONDVAR       
+loaded-before driver playback:   5 5                     41f CONDVAR       
+loaded-before driver interrupt:   4 4                     10r RECEIVE       
+loaded-before playback: submitted=8958 returned_ok=8956 returned_error=0 dma_interrupts=8956 prepares=1 bytes_submitted=17199360 device_rate=48000 period_bytes=1920 period_frames=240 buffer_frames=960
+loaded before active guests: 1
+loaded before host uptime:  02:36:15 up 1 day,  3:00,  1 user,  load average: 0.79, 1.01, 0.91
+loaded after active guests: 1
+loaded after host uptime:  02:37:04 up 1 day,  3:01,  1 user,  load average: 1.64, 1.21, 0.98
+loaded-after chime playback:   2 chime-play            40f CONDVAR       
+loaded-after driver playback:   5 5                     41f CONDVAR       
+loaded-after driver interrupt:   4 4                     10r RECEIVE       
+loaded-after playback: submitted=19980 returned_ok=19978 returned_error=0 dma_interrupts=19978 prepares=1 bytes_submitted=38361600 device_rate=48000 period_bytes=1920 period_frames=240 buffer_frames=960
+load threads=2 bytes_per_buffer=67108864 priority=10
+quiet: asked 100, queued 100, within 20 ms 100, worst 12.078 ms, median 4.073 ms
+quiet: returned 100, worst 21.929 ms, median 14.035 ms
+loaded: asked 100, queued 100, within 20 ms 100, worst 12.990 ms, median 5.148 ms
+loaded: returned 100, worst 21.941 ms, median 15.056 ms
+PASS both sessions met the deadline rule
+After cleanup active guests: 0
+After cleanup host uptime:  02:37:12 up 1 day,  3:01,  1 user,  load average: 1.62, 1.22, 0.99

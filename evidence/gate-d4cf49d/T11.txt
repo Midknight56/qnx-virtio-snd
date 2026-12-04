@@ -1,0 +1,6 @@
+active_start=1
+active_end=1
+round=2000 after=drain prepare=0
+round=2000 after=drop prepare=0
+cut_retries=0
+drain_prepares=2000 drop_prepares=2000 prepare_errors=0 replacement=played

@@ -40,6 +40,7 @@ The gate starts and stops its own guests. It runs without a window and routes au
 - The recovery test stops a player, restarts the sound service and checks that a device reset happened. [Recovery results](evidence/5-N.md)
 - The repeat and format checks verify the recorded audio. [Repeat results](evidence/5-O.md) · [Format results](evidence/5-O4.md)
 - The speech results include source links for the recordings. [Speech results](evidence/t7-speech.md)
+- The driver posts event buffers as Virtio 1.2 section 5.14.5.1 requires. QEMU 8.2.2 sends no events, so this path is checked by the host test. [Event queue](evidence/eventq.md)
 
 ## Limits
 

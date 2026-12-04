@@ -19,8 +19,9 @@ one card DLL (`sndrv-ctrl-virtio_snd.so`) from one config file, `conf/io_snd_vir
 
 The driver asks for thread I/O privilege, then uses `libhyp` and `libpci` to find the modern PCI device. It accepts
 only the version 1 feature bit and checks the result. One consistent config read gives the jack, stream and channel
-map counts. The driver sets up the four queues in order: control requests, device events, playback and capture. It does not
-yet post buffers to the event queue or read device events; on QEMU 8.2.2, the tested host, the device sends none. Each control
+map counts. The driver sets up the four queues in order: control requests, device events, playback and capture. At start up it
+posts up to 8 empty device writable event buffers, reads each event the device returns and posts its buffer again
+([event queue](evidence/eventq.md)); on QEMU 8.2.2, the tested host, the device sends none. Each control
 reply starts with a status. A sample transfer ends with a status and a latency. [Virtio sound specification, section 5.14](https://docs.oasis-open.org/virtio/virtio/v1.2/cs01/virtio-v1.2-cs01.html)
 
 ## Interrupts and threads
