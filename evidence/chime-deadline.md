@@ -13,8 +13,8 @@ up to three blocks ahead. A new request replaces the older pattern at
 the next block available to write. The service counts from the first
 block of the stream to match each request with its own queue and return.
 
-Both sessions measure this project's chime service and driver in an
-emulator on a shared desktop PC. Each session sends 500 warnings. It
+Both sessions measure this project's chime service and driver on QEMU
+test machines on a shared desktop PC. Each session sends 500 warnings. It
 alternates writes to `/dev/chime` and native messages. Both sessions
 use the same random gaps of 100 to 400 ms. The loaded session runs two
 threads, one per guest processor. Each thread copies 64 MiB between

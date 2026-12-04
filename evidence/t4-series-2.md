@@ -5,7 +5,7 @@ Plan, written 3 Dec 2026 before the first run, on the commit that adds this file
 ## Why the method changed
 
 The first series ([t4-series.md](t4-series.md)) started both players at the same moment. A later study found that
-start can hang. It does not involve our driver: at the hang every driver thread was idle. It happens when two players
+start can hang. Every driver thread was idle each time the hang was sampled; the cause is still open. It happens when two players
 open and configure the same playback device at the same moment, which the first T4 did on purpose. See
 [t4-run4-study.md](t4-run4-study.md). This series starts the second player after the first has configured, which is
 how a product would start its sound clients. The first series keeps its place and its 6 runs.

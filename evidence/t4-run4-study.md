@@ -5,7 +5,7 @@ qnx-virtio-snd-g52, outside the timing lock, with the same sound device as T4 (a
 
 An earlier version of this file said the hang came from a lock held across a wait in our driver. That was wrong.
 
-A later study found the hang does not involve our driver: at the hang every driver thread was idle. It happens when two players open and configure the same playback device at the same moment, which the first T4 did on purpose. The new series starts the second player after the first has configured, which is how a product would start its sound clients.
+A later study found every driver thread idle each time the hang was sampled; the cause of the hang is still open. It happens when two players open and configure the same playback device at the same moment, which the first T4 did on purpose. The new series starts the second player after the first has configured, which is how a product would start its sound clients.
 
 ## How the study ran
 

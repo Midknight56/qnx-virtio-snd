@@ -138,7 +138,7 @@ Check that both channels match the input pitch and that the full sample count ar
 
 Duration: 01:30
 
-Run [the mixer check](../../tools/check-mixer.sh). It starts a new guest and runs two `aplay` commands at once, one at 440 Hz and one at 660 Hz. It uses the driver's shared playback route, `pcmPreferredp`. It also lowers the volume and mutes the output while both players run.
+Run [the mixer check](../../tools/check-mixer.sh). It starts a new guest and runs two `aplay` commands together, one at 440 Hz and one at 660 Hz. It starts the second only after the status tool shows the first as a client with sound submitted, the way a product starts its sound clients; starting both at the same moment could hang in our tests ([T4 series 1](../../evidence/t4-series.md)). It uses the driver's shared playback route, `pcmPreferredp`. It also lowers the volume and mutes the output while both players run.
 
 ```bash
 bash tools/check-mixer.sh "$mix_vm" "$takes/mix"

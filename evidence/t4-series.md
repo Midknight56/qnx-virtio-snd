@@ -39,4 +39,4 @@ Stopped at run 6 of 20. Run 7 was waiting for the lock and never started. No res
 Total as run: 4 of 6 passed, 2 failed.
 
 An earlier note here said the stop came from a lock held across a wait in our driver. That note was wrong.
-A later study found the hang does not involve our driver: at the hang every driver thread was idle. It happens when two players open and configure the same playback device at the same moment, which the first T4 did on purpose. The new series starts the second player after the first has configured, which is how a product would start its sound clients. See [t4-run4-study.md](t4-run4-study.md).
+A later study found every driver thread idle each time the hang was sampled; the cause of the hang is still open. It happens when two players open and configure the same playback device at the same moment, which the first T4 did on purpose. The new series starts the second player after the first has configured, which is how a product would start its sound clients. See [t4-run4-study.md](t4-run4-study.md).

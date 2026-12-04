@@ -7,7 +7,7 @@ A sound driver for QNX guests on QEMU. Apps play, record and share sound through
 
 **Technological Implementation.** The driver plays and records through QEMU's virtio sound device and loads as a normal QNX sound card. In the strict timing run, where any underrun fails the test, all 1000 open, play, stop and close cycles passed. [Check it](../../evidence/gate-strict-quiet.md)
 
-**Design.** The driver serves the virtio sound device, the sound device made for virtual machines that hypervisor and QEMU guests use. It needs no emulated sound chip or codec, and it is in the same virtio family as the network, disk and random number devices the guest already uses. One config file loads the card, and standard players and recorders use it unchanged. The card offers 2 streams, one to play and one to record, and it comes back after a player is killed, the sound service restarts or the device resets. [Check it](../../evidence/5-N.md)
+**Design.** The driver serves the virtio sound device, the sound device made for virtual machines that hypervisor and QEMU guests use. It needs no emulated sound chip or codec, and it is in the same virtio family as the network and random number devices the guest already uses. One config file loads the card, and standard players and recorders use it unchanged. The card offers 2 streams, one to play and one to record, and it comes back after a player is killed, the sound service restarts or the device resets. [Check it](../../evidence/5-N.md)
 
 **Potential Impact.** The user is a QNX cluster or infotainment software lead who tests car sound in a QEMU guest before the hardware is ready, as QNX itself advises. QNX software runs in more than 275 million vehicles, a count made by Counterpoint Research. In the SDP quick start guest in QEMU, chimes, warnings and voice prompts now play and record. [Check it](../../evidence/problem-size.md)
 
@@ -27,7 +27,7 @@ The card comes back on its own when a player is killed or the sound service rest
 
 The driver speaks the virtio sound messages from the published virtio spec over four queues. It keeps a ring of periods in flight and queues each period only after the app has filled it, so a stream end never plays stale sound. [Driver](../../src/qnx/card.c) [Design notes](../../DESIGN.md)
 
-One test script starts a fresh guest, then checks startup, playback, recording, mixing, repeated use, recovery and speech. It saves a table of results each run. [Full test run](../../evidence/gate-1a2f4a0.md)
+One test script starts a fresh guest, then checks startup, playback, recording, mixing, repeated use, recovery and speech. It saves a table of results each run. The latest whole run on QEMU test machines passed all 11 rows from a fresh boot, with 0 underruns in 1000 playback cycles. [Full test run](../../evidence/gate-8c007f3.md) Two playback clients: a second series passed 20 of 20 runs, with the second client started only after the first had set up the device and was playing; the first series started both at the same moment and was stopped after 6 runs with 4 passed. [T4 series 2](../../evidence/t4-series-2.md) [T4 series 1](../../evidence/t4-series.md)
 
 ## Challenges
 
