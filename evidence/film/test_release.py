@@ -26,13 +26,13 @@ class FilmRelease(unittest.TestCase):
         self.assertIsNone(re.search(r"\bT\d+\b", check.captions(durations)))
 
     def test_final_table_includes_all_eleven_results(self):
-        rows = capture.gate_rows(ROOT / "evidence" / "gate-1a2f4a0.md")
+        rows = capture.gate_rows(ROOT / "evidence" / "gate-8c007f3.md")
         self.assertEqual(len(rows), 11)
         self.assertEqual([name for name, _, _ in rows[-3:]], ["T8", "T10", "T11"])
 
     def test_draft_points_to_the_eleven_row_run(self):
         draft = (ROOT / "docs" / "devpost" / "DRAFT.md").read_text(encoding="utf-8")
-        self.assertIn("[Full test run](../../evidence/gate-1a2f4a0.md)", draft)
+        self.assertIn("[Full test run](../../evidence/gate-8c007f3.md)", draft)
 
     def test_one_window_across_the_warning_transition_is_not_a_tone(self):
         samples = recording(((5.3, 880, 200), (9.29, 550, 128),
