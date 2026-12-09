@@ -55,7 +55,7 @@ static int test_counters(void)
     CHECK(play_count_return(&counters, &good, sizeof good) == VSND_S_OK);
     CHECK(play_count_return(&counters, &bad, sizeof bad) == VSND_S_IO_ERR);
     CHECK(play_count_return(&counters, &good, sizeof good - 1) == VSND_S_IO_ERR);
-    CHECK(play_count_return(&counters, &flushed, sizeof flushed) == VSND_S_IO_ERR);
+    CHECK(play_count_return(&counters, &flushed, sizeof flushed) == VSND_S_OK);
     play_count_dma(&counters);
     play_count_dma(&counters);
     CHECK(counters.rate == 22050 && counters.period_bytes == 252 &&
@@ -69,7 +69,7 @@ static int test_counters(void)
     play_count_submit(&counters, next.period_bytes);
     CHECK(play_count_return(&counters, &good, sizeof good) == VSND_S_OK);
     play_count_dma(&counters);
-    CHECK(counters.submitted == 5 && counters.ok == 2 && counters.errors == 3 &&
+    CHECK(counters.submitted == 5 && counters.ok == 3 && counters.errors == 2 &&
           counters.dma == 3 && counters.prepares == 2 && counters.bytes == 2032);
     CHECK(counters.rate == 44100 && counters.period_bytes == 1024 &&
           counters.period_frames == 128 && counters.buffer_frames == 512);
@@ -136,7 +136,7 @@ static int test_pump(void)
         CHECK(stream.inflight == 2 && device.offset == ((i + 1) * 512) % 1536);
     }
 
-    CHECK(play_complete(&stream, 4, &flushed, sizeof flushed) == EIO);
+    CHECK(play_complete(&stream, 4, &flushed, sizeof flushed) == 0);
     CHECK(play_complete(&stream, 5, &good, sizeof good - 1) == EIO);
     CHECK(device.done_calls == 5 && stream.position == 1024 && stream.inflight == 0);
     CHECK(play_fill(&stream, 3) == 0);

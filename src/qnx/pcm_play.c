@@ -89,9 +89,12 @@ static enum vsnd_status play_count_return(struct play_counters *counters,
                                           const struct vsnd_pcm_status *reply,
                                           uint32_t written)
 {
+    /* latency_bytes is informational (virtio 1.2, 5.14.6.8). QEMU 8.2 sends 0 for a played
+     * period; QEMU 11.1 sends a nonzero value for played periods, so a
+     * nonzero latency cannot mean "not played". Judge the transfer by its status. */
     uint32_t latency;
     const bool complete = written == sizeof *reply &&
-                          !vsnd_parse_xfer(reply, written, &latency) && !latency;
+                          !vsnd_parse_xfer(reply, written, &latency);
     if (counters) {
         _Atomic uint64_t *count = complete ? &counters->ok : &counters->errors;
         ++*count;
