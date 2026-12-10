@@ -1,5 +1,6 @@
 #include "transport.h"
 #include <errno.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #ifndef VSND_TRANSPORT_HOST_TEST
@@ -48,10 +49,53 @@ static int io_permission(void)
     return 0;
 }
 
+/* Boards without PCI, such as QEMU's ARM virt board, put virtio devices in memory-mapped slots.
+ * VSND_MMIO="base:irq[:count]" names the first slot's address and interrupt and how many slots
+ * (0x200 bytes and one interrupt apart) to search for the sound device. */
+/* A decimal or 0x number: digits required, no sign or spaces. Advances *text past it. */
+static bool parse_number(const char **text, unsigned long long *value)
+{
+    if (**text < '0' || **text > '9')
+        return false;
+    char *end;
+    const int saved = errno;
+    errno = 0;
+    *value = strtoull(*text, &end, 0);
+    const bool fits = errno == 0;
+    errno = saved;
+    *text = end;
+    return fits;
+}
+
+static struct viod *find_mmio(void)
+{
+    const char *spec = getenv("VSND_MMIO");
+    if (!spec)
+        return NULL;
+    unsigned long long base, irq, count = 1;
+    if (!parse_number(&spec, &base) || *spec++ != ':' || !parse_number(&spec, &irq))
+        return NULL;
+    if (*spec == ':' && (++spec, !parse_number(&spec, &count)))
+        return NULL;
+    if (*spec || count == 0 || count > 64 || irq + count > UINT_MAX)
+        return NULL;
+    for (unsigned long i = 0; i < count; i++) {
+        struct viod *device = viod_find_mmio(VIRTIO_DT_SOUND, base + i * 0x200, VFF_VERSION_100,
+                                             sizeof(struct vsnd_config), (unsigned)(irq + i));
+        if (device)
+            return device;
+    }
+    return NULL;
+}
+
 static int open_device(struct vsnd_transport *t)
 {
     errno = 0;
     t->device = viod_find_pci(VIRTIO_DT_SOUND, t->instance, VFF_VERSION_100);
+    if (!t->device && t->instance == 0) {
+        errno = 0;
+        t->device = find_mmio();
+    }
     return t->device ? 0 : (errno ? errno : ENODEV);
 }
 
