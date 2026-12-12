@@ -436,6 +436,9 @@ static int host_mmio_check(void)
     struct vsnd_transport *t;
     pci_absent = true;
     mmio_slot_found = 5;
+    mmio_calls = 0;
+    mmio_location = 0;
+    mmio_irq = 0;
 
     CHECK(unsetenv("VSND_MMIO") == 0);
     CHECK(vsnd_find(0, &t) == ENODEV && mmio_calls == 0);
@@ -443,7 +446,10 @@ static int host_mmio_check(void)
     const char *malformed[] = { "", "0x0a000000", "0x0a000000:", "0x0a000000:48:0",
                                 "0x0a000000:48:65", "0x0a000000:48:4x", "zz:48", "0x0a000000::4",
                                 "0x0a000000:-48", " 0x0a000000:48", "0x0a000000:48:",
-                                "0x0a000000:4294967295:2", "99999999999999999999:48" };
+                                "0x0a000000:4294967295:2", "99999999999999999999:48",
+                                "0x0a000000:18446744073709551615:2", "0x0a000000:4294967296",
+                                "0xffffffffffffffff:48:2", "0x:48", "0x0a000000:08x",
+                                "0x0a000000:48:0x" };
     for (unsigned i = 0; i < sizeof malformed / sizeof malformed[0]; ++i) {
         CHECK(setenv("VSND_MMIO", malformed[i], 1) == 0);
         CHECK(vsnd_find(0, &t) == ENODEV);
@@ -461,6 +467,19 @@ static int host_mmio_check(void)
 
     CHECK(setenv("VSND_MMIO", "0x0a000a00:53", 1) == 0);
     CHECK(vsnd_find(0, &t) == 0 && mmio_location == 0x0a000a00u && mmio_irq == 53);
+    vsnd_close(t);
+
+    /* A leading 0 is decimal: "053" is interrupt 53, not octal 43. */
+    CHECK(setenv("VSND_MMIO", "0X0A000A00:053", 1) == 0);
+    CHECK(vsnd_find(0, &t) == 0 && mmio_location == 0x0a000a00u && mmio_irq == 53);
+    vsnd_close(t);
+
+    /* The last slot's interrupt may be exactly UINT_MAX. */
+    mmio_calls = 0;
+    mmio_slot_found = 1;
+    CHECK(setenv("VSND_MMIO", "0x0a000000:4294967294:2", 1) == 0);
+    CHECK(vsnd_find(0, &t) == 0 && mmio_calls == 2);
+    CHECK(mmio_location == 0x0a000200u && mmio_irq == 4294967295u);
     vsnd_close(t);
 
     CHECK(unsetenv("VSND_MMIO") == 0);
